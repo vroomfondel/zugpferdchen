@@ -72,7 +72,7 @@ prepare: tests commit-checks
 PKG_SOURCES := $(shell find zugpferdchen -type f -name '*.py')
 VERSION := $(shell $(venv_activated) > /dev/null 2>&1 && hatch version 2>/dev/null || echo HATCH_NOT_FOUND)
 
-dist/zugpferdchen-$(VERSION).tar.gz dist/zugpferdchen-$(VERSION)-py3-none-any.whl dist/.touchfile: $(PKG_SOURCES) pyproject.toml
+dist/zugpferdchen-$(VERSION).tar.gz dist/zugpferdchen-$(VERSION)-py3-none-any.whl dist/.touchfile: $(PKG_SOURCES) pyproject.toml README_pypi.md
 	@printf "VERSION: $(VERSION)\n"
 	@$(venv_activated)
 	hatch build --clean

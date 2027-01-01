@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
 
 # Everything the web image is built from, keep in sync with .dockerignore.
-WEB_PATHS=(Dockerfile .dockerignore zugpferdchen requirements.txt pyproject.toml README.md LICENSE.md)
+WEB_PATHS=(Dockerfile .dockerignore zugpferdchen requirements.txt pyproject.toml README_pypi.md LICENSE.md)
 KOSIT_PATHS=(kosit)
 
 published_revision() {

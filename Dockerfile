@@ -19,7 +19,7 @@ WORKDIR /app
 # Dependencies first, pinned by requirements.txt, so this layer survives code changes.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY pyproject.toml README.md LICENSE.md /src/
+COPY pyproject.toml README_pypi.md LICENSE.md /src/
 COPY zugpferdchen /src/zugpferdchen
 # --no-deps + pip check: a dependency missing from requirements.txt fails the build.
 RUN pip install --no-cache-dir --no-deps /src \

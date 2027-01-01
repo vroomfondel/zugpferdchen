@@ -7,7 +7,7 @@ name = "zugpferdchen"
 dynamic = ["version"]
 description = "zugpferdchen: web UI and HTTP API that validates and creates ZUGFeRD and XRechnung e-invoices"
 requires-python = ">=3.14"
-readme = "README.md"
+readme = "README_pypi.md"
 authors = [
   { name="Henning Thieß", email="ht@xomox.cc" },
 ]
