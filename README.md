@@ -3,7 +3,8 @@
 [![lint, mypy and pytests](https://github.com/vroomfondel/zugpferdchen/actions/workflows/lintnmypyntests.yml/badge.svg)](https://github.com/vroomfondel/zugpferdchen/actions/workflows/lintnmypyntests.yml)
 [![BuildAndPushMultiarch](https://github.com/vroomfondel/zugpferdchen/actions/workflows/buildmultiarchandpush.yml/badge.svg)](https://github.com/vroomfondel/zugpferdchen/actions/workflows/buildmultiarchandpush.yml)
 ![Cumulative Clones](https://img.shields.io/endpoint?logo=github&url=https://gist.githubusercontent.com/vroomfondel/bbd0b99fa6259c0a5941b4df89398838/raw/zugpferdchen_clone_count.json)
-[![GHCR Pulls](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/vroomfondel/bbd0b99fa6259c0a5941b4df89398838/raw/zugpferdchen_ghcr_downloads.json)](https://github.com/vroomfondel?tab=packages&repo_name=zugpferdchen)
+[![GHCR web pulls](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/vroomfondel/bbd0b99fa6259c0a5941b4df89398838/raw/zugpferdchen_ghcr_web.json)](https://github.com/users/vroomfondel/packages/container/package/zugpferdchen%2Fweb)
+[![GHCR kosit pulls](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/vroomfondel/bbd0b99fa6259c0a5941b4df89398838/raw/zugpferdchen_ghcr_kosit.json)](https://github.com/users/vroomfondel/packages/container/package/zugpferdchen%2Fkosit)
 [![PyPI Downloads](https://static.pepy.tech/personalized-badge/zugpferdchen?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=PyPi+Downloads)](https://pepy.tech/projects/zugpferdchen)
 [![PyPI](https://img.shields.io/pypi/v/zugpferdchen?logo=pypi&logoColor=white)](https://pypi.org/project/zugpferdchen/)
 
@@ -24,10 +25,35 @@ job. Writing requests from foreign sites (`Origin`, `Sec-Fetch-Site`) are reject
 | **Web app**       | `zugpferdchen/` | FastAPI app (`zugpferdchen.main:app`), templates, static files, skill.     |
 | **Web image**     | `Dockerfile`    | `ghcr.io/vroomfondel/zugpferdchen/web`, build context is the repo root.    |
 | **KoSIT image**   | `kosit/`        | `ghcr.io/vroomfondel/zugpferdchen/kosit`, the KoSIT validator as a daemon. |
+| **Examples**      | `examples/k8s/` | Kubernetes manifests; `compose.yaml` in the root is for Docker Compose.    |
 | **Build tooling** | `repo_scripts/` | Multi-arch (amd64 + arm64) image build and the dist content check.         |
 | **Tests**         | `tests/`        | pytest; the PDF tests need ghostscript, the view test needs `VIZ_DIR`.     |
 
-The Kubernetes deployment is not part of this repo.
+## Running it
+
+The app needs the KoSIT validator next to it. Both examples start the two together and keep the profiles in a volume.
+
+**Docker Compose**, see [compose.yaml](compose.yaml):
+
+```bash
+docker compose up -d           # pull the images from ghcr.io
+docker compose up -d --build   # or build them from this checkout
+```
+
+The app then listens on `http://127.0.0.1:8080`, or on the port in `ZUGPFERDCHEN_PORT`.
+
+**Kubernetes**, see [examples/k8s](examples/k8s):
+
+```bash
+kubectl apply -k examples/k8s
+kubectl -n zugpferdchen port-forward svc/web 8080:8080
+```
+
+This creates no ingress. [ingress-traefik.yaml](examples/k8s/ingress-traefik.yaml) is an example for Traefik with TLS
+and basic auth; its header says what to adapt.
+
+The app has no authentication of its own, so never expose it without a reverse proxy that adds it. Pin the images to a
+`sha-<commit>` tag instead of `latest` to decide yourself when to update.
 
 ## Environment
 

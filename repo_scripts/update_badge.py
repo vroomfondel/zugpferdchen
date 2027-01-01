@@ -11,12 +11,15 @@ from pathlib import Path
 from github import Auth, Github, InputFileContent
 
 DEFAULT_REPO = "vroomfondel/zugpferdchen"
-IMAGES = ("zugpferdchen/web", "zugpferdchen/kosit")
 
 # The file names have to match the ones initial_setup_github.sh creates.
 HISTORY_FILENAME = "zugpferdchen_clone_history.json"
 CLONES_BADGE_FILENAME = "zugpferdchen_clone_count.json"
-GHCR_BADGE_FILENAME = "zugpferdchen_ghcr_downloads.json"
+# image -> (badge file, badge label)
+IMAGE_BADGES = {
+    "zugpferdchen/web": ("zugpferdchen_ghcr_web.json", "web pulls"),
+    "zugpferdchen/kosit": ("zugpferdchen_ghcr_kosit.json", "kosit pulls"),
+}
 
 type History = dict[str, dict[str, int]]
 
@@ -95,7 +98,7 @@ def load_include_local() -> None:
 
 
 def main() -> None:
-    """Merge the clone traffic of the last 14 days into the gist and refresh both badges."""
+    """Merge the clone traffic of the last 14 days into the gist and refresh the badges."""
     load_include_local()
     repo_token = os.environ["REPO_TOKEN"]
     gist_token = os.environ["GIST_TOKEN"]
@@ -126,14 +129,14 @@ def main() -> None:
         CLONES_BADGE_FILENAME: badge("Clones", total_clones),
     }
 
-    # A partial sum would look like a drop, so one failed image keeps the previous badge.
     owner = repo_name.partition("/")[0]
-    downloads = [count for image in IMAGES if (count := fetch_ghcr_downloads(owner, image)) is not None]
-    if len(downloads) == len(IMAGES):
-        print(f"GHCR total downloads: {sum(downloads)}")
-        files[GHCR_BADGE_FILENAME] = badge("ghcr.io pulls", sum(downloads))
-    else:
-        print("Skipping the GHCR badge update (keeping the previous value).")
+    for image, (filename, label) in IMAGE_BADGES.items():
+        downloads = fetch_ghcr_downloads(owner, image)
+        if downloads is None:
+            print(f"Skipping the badge of {image} (keeping the previous value).")
+        else:
+            print(f"GHCR downloads of {image}: {downloads}")
+            files[filename] = badge(label, downloads)
 
     gist.edit(files=files)
     print("Gist updated.")

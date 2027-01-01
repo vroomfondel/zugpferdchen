@@ -80,16 +80,18 @@ if [[ -z "${GIST_ID:-}" ]]; then
   else
     HIST_FILE="/tmp/${REPO_SHORT}_clone_history.json"
     BADGE_FILE="/tmp/${REPO_SHORT}_clone_count.json"
-    GHCR_BADGE_FILE="/tmp/${REPO_SHORT}_ghcr_downloads.json"
+    WEB_BADGE_FILE="/tmp/${REPO_SHORT}_ghcr_web.json"
+    KOSIT_BADGE_FILE="/tmp/${REPO_SHORT}_ghcr_kosit.json"
     echo '{}' > "$HIST_FILE"
     # shields.io shows "invalid response" until the badge files hold a valid endpoint schema.
     echo '{"schemaVersion":1,"label":"Clones","message":"n/a","color":"lightgrey","namedLogo":"github","logoColor":"white"}' > "$BADGE_FILE"
-    echo '{"schemaVersion":1,"label":"ghcr.io pulls","message":"n/a","color":"lightgrey","namedLogo":"github","logoColor":"white"}' > "$GHCR_BADGE_FILE"
+    echo '{"schemaVersion":1,"label":"web pulls","message":"n/a","color":"lightgrey","namedLogo":"github","logoColor":"white"}' > "$WEB_BADGE_FILE"
+    echo '{"schemaVersion":1,"label":"kosit pulls","message":"n/a","color":"lightgrey","namedLogo":"github","logoColor":"white"}' > "$KOSIT_BADGE_FILE"
 
     GIST_URL=$(GH_TOKEN="$GIST_TOKEN" gh gist create --public --desc "$GIST_DESC" \
-      "$HIST_FILE" "$BADGE_FILE" "$GHCR_BADGE_FILE")
+      "$HIST_FILE" "$BADGE_FILE" "$WEB_BADGE_FILE" "$KOSIT_BADGE_FILE")
     GIST_ID="${GIST_URL##*/}"
-    rm -f "$HIST_FILE" "$BADGE_FILE" "$GHCR_BADGE_FILE"
+    rm -f "$HIST_FILE" "$BADGE_FILE" "$WEB_BADGE_FILE" "$KOSIT_BADGE_FILE"
 
     if [[ -n "$GIST_ID" ]]; then
       ok "Gist created: $GIST_URL (ID: $GIST_ID)"

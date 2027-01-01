@@ -1,0 +1,57 @@
+# Web app plus KoSIT validator: docker compose up -d, then http://127.0.0.1:8080
+# Build the images from this checkout instead of pulling them: docker compose up -d --build
+name: zugpferdchen
+
+services:
+  web:
+    image: ghcr.io/vroomfondel/zugpferdchen/web:latest
+    build:
+      context: .
+    environment:
+      KOSIT_URL: http://kosit:8080/
+      DATA_DIR: /data
+    ports:
+      # The app has no authentication: put a reverse proxy with auth and TLS in front before exposing it.
+      - "127.0.0.1:${ZUGPFERDCHEN_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      kosit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+    restart: unless-stopped
+
+  kosit:
+    image: ghcr.io/vroomfondel/zugpferdchen/kosit:latest
+    build:
+      context: kosit
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
+    # No ports: only the web app talks to the validator.
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/server/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  data:

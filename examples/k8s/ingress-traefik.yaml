@@ -1,0 +1,43 @@
+# Ingress with basic auth for Traefik, apply it after the kustomization.
+#
+# 1. Replace zugpferdchen.example.com.
+# 2. Create the users:
+#      htpasswd -cB users USER
+#      kubectl -n zugpferdchen create secret generic web-auth --from-file=users
+# 3. Provide the certificate as TLS secret web-tls, for example with cert-manager.
+#
+# Other ingress controllers need their own way to add authentication. Never expose the app without it.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: web-auth
+  namespace: zugpferdchen
+spec:
+  basicAuth:
+    secret: web-auth
+    removeHeader: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: zugpferdchen
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: zugpferdchen-web-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: ["zugpferdchen.example.com"]
+      secretName: web-tls
+  rules:
+    - host: zugpferdchen.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http
