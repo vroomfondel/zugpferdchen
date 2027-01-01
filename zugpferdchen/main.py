@@ -36,12 +36,13 @@ PARTY_FIELDS = [
     ("zip", "PLZ", True),
     ("city", "Ort", True),
     ("country", "Land (ISO, z. B. DE)", True),
-    ("vat_id", "USt-IdNr.", True),
+    ("vat_id", "USt-IdNr. (Pflicht außer bei Organschaft)", False),
 ]
 PROFILE_FIELDS = {
     "sellers": PARTY_FIELDS
     + [
         ("tax_number", "Steuernummer", False),
+        ("register_id", "Handelsregisternummer (nötig bei Organschaft)", False),
         ("contact_name", "Ansprechpartner", True),
         ("phone", "Telefon", True),
         ("email", "E-Mail", True),
@@ -373,6 +374,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             autocomplete=AUTOCOMPLETE,
             max_bytes=settings.max_upload_bytes,
             units=core.UNITS,
+            exemptions={key: entry.label for key, entry in core.EXEMPTIONS.items()},
+            outside_vat=[key for key, entry in core.EXEMPTIONS.items() if entry.category == "O"],
             rates=[str(r) for r in core.VAT_RATES],
             **context,
         )

@@ -12,8 +12,9 @@ RAM = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationE
 
 
 def test_totals_per_rate() -> None:
-    totals = core.compute_totals(core.make_invoice(form_values(), ROWS).lines)
-    assert [(g.rate, g.basis, g.tax, g.category) for g in totals.groups] == [
+    built = core.make_invoice(form_values(), ROWS)
+    totals = core.compute_totals(built.lines)
+    assert [(g.rate, g.basis, g.tax, built.category(g.rate)) for g in totals.groups] == [
         (Decimal(19), Decimal("225.25"), Decimal("42.80"), "S"),
         (Decimal(7), Decimal("29.97"), Decimal("2.10"), "S"),
         (Decimal(0), Decimal("10.00"), Decimal("0.00"), "Z"),
@@ -23,7 +24,7 @@ def test_totals_per_rate() -> None:
 
 def test_round_half_up_and_discount_line() -> None:
     rows = [ROWS[0] | {"quantity": "1", "unit_price": "0,125"}, ROWS[1] | {"quantity": "-1", "unit_price": "0,125"}]
-    lines = core.make_invoice(form_values(), rows).lines
+    lines = core.make_invoice(form_values(exemption=""), rows).lines
     assert [line.net for line in lines] == [Decimal("0.13"), Decimal("-0.13")]
 
 
@@ -104,3 +105,73 @@ def test_xml_content() -> None:
     assert root.findtext(f".//{{{RAM}}}GrandTotalAmount") == "310.12"
     assert core.CUSTOMIZATION in [e.text for e in root.iter(f"{{{RAM}}}ID")]
     assert built.note == "Hinweis"
+
+
+ZERO = [ROWS[2]]
+
+
+def texts(root: ET.Element, path: str) -> list[str | None]:
+    """Return the texts of all elements under a path of RAM tags."""
+    return [e.text for e in root.findall(".//" + "/".join(f"{{{RAM}}}{tag}" for tag in path.split("/")))]
+
+
+def test_vat_group_has_no_vat_ids() -> None:
+    values = form_values(exemption="", buyer_vat_group="1", seller_register_id="HRB 1", seller_tax_number="12/345")
+    built = core.make_invoice(values, ZERO)
+    root = ET.fromstring(core.build_xml(built))
+    schemes = [e.get("schemeID") for e in root.iter(f"{{{RAM}}}ID") if e.get("schemeID")]
+    assert schemes == ["FC"]
+    assert texts(root, "SellerTradeParty/SpecifiedLegalOrganization/ID") == ["HRB 1"]
+    assert texts(root, "SpecifiedLineTradeSettlement/ApplicableTradeTax/CategoryCode") == ["O"]
+    assert texts(root, "SpecifiedLineTradeSettlement/ApplicableTradeTax/RateApplicablePercent") == []
+    assert texts(root, "ExemptionReasonCode") == ["VATEX-EU-O"]
+    assert "Organschaft" in str(texts(root, "ExemptionReason")[0])
+
+
+def test_vat_group_member_without_vat_id() -> None:
+    values = form_values(buyer_vat_group="1", exemption="", seller_register_id="HRB 1", seller_vat_id="")
+    values |= {"buyer_vat_id": "", "buyer_email": "kreditoren@example.com"}
+    root = ET.fromstring(core.build_xml(core.make_invoice(values, ZERO)))
+    assert texts(root, "URIUniversalCommunication/URIID") == ["rechnung@example.com", "kreditoren@example.com"]
+    with pytest.raises(core.InvoiceError, match="E-Mail-Adresse nötig"):
+        core.make_invoice(values | {"buyer_email": ""}, ZERO)
+    with pytest.raises(core.InvoiceError, match="Rechnungssteller: USt-IdNr. fehlt"):
+        core.make_invoice(form_values(seller_register_id="HRB 1", seller_vat_id="", exemption=""), ROWS[:1])
+
+
+def test_reverse_charge_keeps_vat_ids() -> None:
+    values = form_values(exemption="reverse_charge", buyer_country="AT", buyer_vat_id="ATU13585627")
+    root = ET.fromstring(core.build_xml(core.make_invoice(values, ROWS)))
+    assert [e.text for e in root.iter(f"{{{RAM}}}ID") if e.get("schemeID") == "VA"] == ["DE123456788", "ATU13585627"]
+    assert texts(root, "ApplicableHeaderTradeSettlement/ApplicableTradeTax/CategoryCode") == ["S", "S", "AE"]
+    with pytest.raises(core.InvoiceError, match="Kunde: USt-IdNr. fehlt"):
+        core.make_invoice(values | {"buyer_vat_id": ""}, ZERO)
+
+
+def test_eu_goods_name_the_delivery_country() -> None:
+    values = form_values(exemption="eu_goods", buyer_country="AT", buyer_vat_id="ATU13585627")
+    root = ET.fromstring(core.build_xml(core.make_invoice(values, ROWS)))
+    assert texts(root, "ShipToTradeParty/PostalTradeAddress/CountryID") == ["AT"]
+    assert texts(root, "ApplicableHeaderTradeSettlement/ApplicableTradeTax/CategoryCode") == ["S", "S", "K"]
+    assert texts(root, "ExemptionReasonCode") == ["VATEX-EU-IC"]
+
+
+@pytest.mark.parametrize(
+    ("values", "rows", "message"),
+    [
+        ({"exemption": ""}, ZERO, "den Grund auswählen"),
+        ({"exemption": "nonsense"}, ZERO, "Unbekannter Grund"),
+        ({"exemption": "exempt"}, ZERO, "den Grund als Text"),
+        ({"exemption": "reverse_charge"}, ROWS[:1], "Keine Position hat 0 %"),
+        ({"exemption": "zero_rate", "exemption_reason": "x"}, ZERO, "kein Text"),
+        ({"exemption": "eu_goods"}, ZERO, "in einem anderen EU-Land"),
+        ({"exemption": "eu_goods", "buyer_country": "AT"}, ZERO, "USt-IdNr. eines anderen EU-Landes"),
+        ({"exemption": "eu_goods", "buyer_country": "CH"}, ZERO, "in einem anderen EU-Land"),
+        ({"exemption": "vat_group"}, ZERO, "Handelsregisternummer"),
+        ({"exemption": "", "buyer_vat_group": "1", "seller_register_id": "HRB 1"}, ROWS, "USt darf nicht berechnet"),
+        ({"exemption": "reverse_charge", "buyer_vat_group": "1"}, ZERO, "nur „Organschaft“ möglich"),
+    ],
+)
+def test_exemption_errors(values: dict[str, str], rows: list[dict[str, str]], message: str) -> None:
+    with pytest.raises(core.InvoiceError, match=message):
+        core.make_invoice(form_values(**values), rows)

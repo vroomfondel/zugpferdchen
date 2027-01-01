@@ -177,8 +177,8 @@ def _set_rates(rows: list[dict[str, str]], markers: list[str], summary: _Summary
         net = compute_totals(parse_lines(rows)[0]).net
         if summary.waived or (summary.gross is not None and summary.gross in (summary.net, net)):
             return [
-                "Das ODT weist keine USt aus, daher sind 0 % eingetragen. Die E-Rechnung nennt das „Nullsatz“ ohne "
-                "Befreiungsgrund. Für Reverse Charge, Kleinunternehmer oder steuerfreie Leistungen passt das nicht."
+                "Das ODT weist keine USt aus, daher sind 0 % eingetragen. "
+                "Bitte unter den Positionen den Grund auswählen."
             ]
     warnings: list[str] = []
     every = set().union(*summary.rates.values())

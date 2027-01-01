@@ -137,6 +137,14 @@ def test_create(client: TestClient) -> None:
     assert error and "KoSIT-Validator ist nicht erreichbar" in text
     error, text = call(client, "create_invoice", {"invoice": {**invoice, "number": ""}, "pdf_base64": pdf})
     assert error and "Rechnungsnummer fehlt" in text
+    group: dict[str, JsonValue] = {**invoice, "buyer": {**buyer, "vat_group": True}}
+    error, text = call(client, "create_invoice", {"invoice": group, "pdf_base64": pdf})
+    assert error and "USt darf nicht berechnet werden" in text
+    group |= {"lines": [{**line, "vat_rate": 0}], "seller": {**seller, "register_id": "HRB 1"}}
+    error, text = call(client, "create_invoice", {"invoice": group, "pdf_base64": pdf})
+    assert error and "KoSIT-Validator ist nicht erreichbar" in text
+    plain: dict[str, JsonValue] = {**invoice, "buyer": {**buyer, "vat_group": False}}
+    assert "nicht erreichbar" in call(client, "create_invoice", {"invoice": plain, "pdf_base64": pdf})[1]
 
 
 def test_skill_extension(client: TestClient) -> None:

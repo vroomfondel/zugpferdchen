@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}Profil{% endblock %}
 {% block content %}
 <h1>{{ kinds[kind][0] }}: {{ "Profil bearbeiten" if slug else "neues Profil" }}</h1>
@@ -11,6 +12,7 @@
     </label>
     {% endfor %}
   </div>
+  {% if kind == "customers" %}{{ m.vat_group("vat_group", values) }}{% endif %}
   <p class="actions"><button>Speichern</button> <a href="/profiles">Abbrechen</a></p>
 </form>
 {% endblock %}

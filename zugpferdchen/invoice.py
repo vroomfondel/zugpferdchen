@@ -3,7 +3,7 @@
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Self
@@ -64,6 +64,54 @@ VAT_EAS = {
 # prefixes of VAT IDs with a known check digit; Greece uses EL, Northern Ireland XI
 EU_VAT_PREFIXES = {code.upper() for code in vat.MEMBER_STATES} - {"GR"} | {"EL", "XI"}
 VAT_PREFIXES = VAT_EAS.keys() - {"GR"} | EU_VAT_PREFIXES
+
+
+@dataclass(frozen=True)
+class Exemption:
+    """Why positions are billed without VAT.
+
+    Attributes:
+        label: German name shown in the form.
+        category: VAT category code: ``O`` not subject to VAT, ``AE`` reverse charge,
+            ``K`` intra-community supply of goods, ``E`` exempt, ``Z`` zero rate.
+        reason: Default German reason (BT-120); empty if the user has to give one or none is allowed.
+        code: VATEX code of the reason (BT-121), if there is one.
+    """
+
+    label: str
+    category: str
+    reason: str = ""
+    code: str = ""
+
+
+VAT_GROUP = "vat_group"
+EU_GOODS = "eu_goods"
+EXEMPTIONS = {
+    VAT_GROUP: Exemption(
+        "Organschaft (nicht steuerbarer Innenumsatz)",
+        "O",
+        "Nicht steuerbarer Innenumsatz innerhalb einer umsatzsteuerlichen Organschaft (§ 2 Abs. 2 Nr. 2 UStG)",
+        "VATEX-EU-O",
+    ),
+    "reverse_charge": Exemption(
+        "Reverse Charge (§ 13b UStG und Dienstleistungen an EU-Firmen)",
+        "AE",
+        "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)",
+        "VATEX-EU-AE",
+    ),
+    EU_GOODS: Exemption(
+        "Warenlieferung an EU-Firma (innergemeinschaftliche Lieferung)",
+        "K",
+        "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b, § 6a UStG)",
+        "VATEX-EU-IC",
+    ),
+    "small_business": Exemption(
+        "Kleinunternehmer (§ 19 UStG)", "E", "Steuerfreier Umsatz eines Kleinunternehmers (§ 19 UStG)"
+    ),
+    "exempt": Exemption("Steuerfrei, Grund angeben (z. B. § 4 UStG)", "E"),
+    "not_taxable": Exemption("Nicht steuerbar, Grund angeben (z. B. durchlaufender Posten)", "O", "", "VATEX-EU-O"),
+    "zero_rate": Exemption("Nullsteuersatz (z. B. Photovoltaik, § 12 Abs. 3 UStG)", "Z"),
+}
 XML_ILLEGAL = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
@@ -144,6 +192,11 @@ class Party:
         """
         return asdict(self)
 
+    @property
+    def vat_id_required(self) -> bool:
+        """Whether the party cannot do without a VAT ID."""
+        return True
+
     def hints(self, who: str) -> list[str]:
         """Find data that is allowed but may be a mistake.
 
@@ -155,7 +208,7 @@ class Party:
         """
         # Northern Ireland uses XI for goods, the address is in GB
         expected = {"GR": ("EL",), "GB": ("GB", "XI")}.get(self.country, (self.country,))
-        if self.vat_id.startswith(expected):
+        if not self.vat_id or self.vat_id.startswith(expected):
             return []
         return [f"{who}: USt-IdNr. {self.vat_id} passt nicht zum Land {self.country}, bitte prüfen."]
 
@@ -168,7 +221,9 @@ class Party:
         Returns:
             German error messages; empty if the data is valid.
         """
-        required = {"name": "Name", "street": "Straße", "zip": "PLZ", "city": "Ort", "vat_id": "USt-IdNr."}
+        required = {"name": "Name", "street": "Straße", "zip": "PLZ", "city": "Ort"}
+        if self.vat_id_required:
+            required["vat_id"] = "USt-IdNr."
         errors = [f"{who}: {label} fehlt." for key, label in required.items() if not getattr(self, key)]
         if not re.fullmatch(r"[A-Z]{2}", self.country):
             errors.append(f"{who}: Land muss ein zweistelliger ISO-Code sein (z. B. DE).")
@@ -201,6 +256,7 @@ class Seller(Party):
 
     Attributes:
         tax_number: National tax number.
+        register_id: Number in the commercial register (BT-30).
         contact_name: Contact person.
         phone: Contact telephone number.
         iban: IBAN for payment.
@@ -210,12 +266,18 @@ class Seller(Party):
     """
 
     tax_number: str = ""
+    register_id: str = ""
     contact_name: str = ""
     phone: str = ""
     iban: str = ""
     bic: str = ""
     account_holder: str = ""
     payment_terms: str = ""
+
+    @property
+    def vat_id_required(self) -> bool:
+        """Whether the VAT ID is needed; a VAT group member may only have a register number."""
+        return not self.register_id
 
     def errors(self, who: str = "Rechnungssteller") -> list[str]:
         """Validate the party data plus the seller's contact and bank details.
@@ -240,9 +302,16 @@ class Buyer(Party):
 
     Attributes:
         buyer_reference: Buyer reference (BT-10).
+        vat_group: ``1`` if the buyer is in the same VAT group as the seller, otherwise empty.
     """
 
     buyer_reference: str = ""
+    vat_group: str = ""
+
+    @property
+    def vat_id_required(self) -> bool:
+        """Whether the VAT ID is needed; not within a VAT group."""
+        return not self.vat_group
 
     def errors(self, who: str = "Kunde") -> list[str]:
         """Validate the party data plus the buyer reference.
@@ -256,6 +325,8 @@ class Buyer(Party):
         errors = super().errors(who)
         if not self.buyer_reference:
             errors.append(f"{who}: Käuferreferenz (BT-10) fehlt.")
+        if not self.vat_id and not self.vat_id_required and not self.email:
+            errors.append(f"{who}: Ohne USt-IdNr. ist eine E-Mail-Adresse nötig (elektronische Adresse).")
         return errors
 
 
@@ -299,11 +370,6 @@ class TaxGroup:
     basis: Decimal
     tax: Decimal
 
-    @property
-    def category(self) -> str:
-        """VAT category code: ``S`` for a non-zero rate, otherwise ``Z``."""
-        return "S" if self.rate else "Z"
-
 
 @dataclass(frozen=True)
 class Totals:
@@ -337,6 +403,7 @@ class Invoice:
         payment_terms: Payment terms text.
         note: Free-text note.
         currency: Currency code.
+        exemption: Why positions have a rate of zero, if any has.
     """
 
     number: str
@@ -349,6 +416,23 @@ class Invoice:
     payment_terms: str = ""
     note: str = ""
     currency: str = "EUR"
+    exemption: Exemption | None = None
+
+    @property
+    def outside_vat(self) -> bool:
+        """Whether the invoice is not subject to VAT at all (category ``O``)."""
+        return self.exemption is not None and self.exemption.category == "O"
+
+    def category(self, rate: Decimal) -> str:
+        """Return the VAT category code of a rate.
+
+        Args:
+            rate: VAT rate in percent.
+
+        Returns:
+            ``S`` for a non-zero rate, otherwise the category of the exemption.
+        """
+        return "S" if rate or self.exemption is None else self.exemption.category
 
     def hints(self) -> list[str]:
         """Return German hints on party data that is allowed but may be a mistake."""
@@ -500,6 +584,66 @@ def parse_date(text: str, label: str, errors: list[str]) -> date | None:
         return None
 
 
+def parse_exemption(
+    data: Mapping[str, str], seller: Seller, buyer: Buyer, lines: tuple[Line, ...], errors: list[str]
+) -> Exemption | None:
+    """Read and check the reason for a VAT rate of zero.
+
+    A buyer in the VAT group of the seller makes the reason default to ``VAT_GROUP``.
+
+    Args:
+        data: Form values with ``exemption``, a key of ``EXEMPTIONS``, and ``exemption_reason``.
+        seller: Invoicing party.
+        buyer: Invoiced party.
+        lines: Invoice positions.
+        errors: List that receives the German error messages.
+
+    Returns:
+        The exemption with its final reason, or None without one.
+    """
+    key = clean(data.get("exemption")) or (VAT_GROUP if buyer.vat_group else "")
+    chosen = EXEMPTIONS.get(key)
+    zero = [line for line in lines if not line.vat_rate]
+    if key and chosen is None:
+        errors.append(f"Unbekannter Grund für 0 % USt: {key}.")
+    elif buyer.vat_group and key != VAT_GROUP:
+        errors.append("Der Kunde gehört zur Organschaft, als Grund für 0 % USt ist nur „Organschaft“ möglich.")
+    if chosen is None or chosen.category != "O":
+        # without a register number the party check already reports it
+        if not seller.vat_id and seller.register_id:
+            errors.append("Rechnungssteller: USt-IdNr. fehlt (nur bei nicht steuerbaren Umsätzen entbehrlich).")
+    if chosen is None:
+        if zero and not key:
+            errors.append("Bei 0 % USt bitte den Grund auswählen.")
+        return None
+    if chosen.category == "O":
+        taxed = ", ".join(line.position for line in lines if line.vat_rate)
+        if taxed:
+            errors.append(f"{chosen.label}: USt darf nicht berechnet werden, bitte 0 % wählen (Position {taxed}).")
+        if not seller.register_id:
+            errors.append(
+                f"{chosen.label}: Beim Rechnungssteller fehlt die Handelsregisternummer. "
+                "Die USt-IdNr. darf in dieser E-Rechnung nicht als Kennung stehen."
+            )
+    elif lines and not zero:
+        errors.append(f"{chosen.label}: Keine Position hat 0 % USt.")
+    if key == EU_GOODS:
+        # Northern Ireland counts as EU for goods
+        in_eu = {"GR": "EL", "GB": "XI"}.get(buyer.country, buyer.country) in EU_VAT_PREFIXES
+        if not in_eu or buyer.country == seller.country:
+            errors.append(f"{chosen.label}: Der Kunde muss seine Anschrift in einem anderen EU-Land haben.")
+        if buyer.vat_id and (buyer.vat_id[:2] not in EU_VAT_PREFIXES or buyer.vat_id[:2] == seller.vat_id[:2]):
+            errors.append(f"{chosen.label}: Der Kunde braucht die USt-IdNr. eines anderen EU-Landes.")
+    reason = clean(data.get("exemption_reason"))
+    if chosen.category == "Z":
+        if reason:
+            errors.append(f"{chosen.label}: Hier ist kein Text zum Grund erlaubt.")
+        return chosen
+    if not (reason or chosen.reason):
+        errors.append(f"{chosen.label}: Bitte den Grund als Text angeben.")
+    return replace(chosen, reason=reason or chosen.reason)
+
+
 def make_invoice(data: Mapping[str, str], rows: list[dict[str, str]]) -> Invoice:
     """Build and validate an invoice from form data.
 
@@ -531,12 +675,15 @@ def make_invoice(data: Mapping[str, str], rows: list[dict[str, str]]) -> Invoice
         errors.append("Zahlungsbedingungen oder Fälligkeitsdatum angeben.")
     lines, line_errors = parse_lines(rows)
     errors += line_errors
+    exemption = parse_exemption(data, seller, buyer, lines, errors)
     if errors or issue is None or delivery is None:
         raise InvoiceError(errors)
-    return Invoice(number, issue, delivery, due, seller, buyer, lines, terms, clean(data.get("note")))
+    return Invoice(
+        number, issue, delivery, due, seller, buyer, lines, terms, clean(data.get("note")), exemption=exemption
+    )
 
 
-def _fill_party(party: TradeParty, data: Party) -> None:
+def _fill_party(party: TradeParty, data: Party, outside_vat: bool) -> None:
     """Copy name, address, VAT ID and electronic address into a drafthorse party."""
     party.name = data.name
     party.address.line_one = data.street
@@ -544,8 +691,10 @@ def _fill_party(party: TradeParty, data: Party) -> None:
     party.address.city_name = data.city
     party.address.country_id = data.country
     # drafthorse ID tuples are (schemeID, value)
-    party.tax_registrations.add(TaxRegistration(id=("VA", data.vat_id)))
-    party.electronic_address.uri_ID = (VAT_EAS[data.country], data.vat_id)
+    # BR-O-02 forbids VAT IDs in invoices that are not subject to VAT
+    if not outside_vat:
+        party.tax_registrations.add(TaxRegistration(id=("VA", data.vat_id)))
+    party.electronic_address.uri_ID = (VAT_EAS[data.country], data.vat_id) if data.vat_id else ("EM", data.email)
 
 
 def build_xml(invoice: Invoice) -> bytes:
@@ -572,7 +721,9 @@ def build_xml(invoice: Invoice) -> bytes:
     doc.trade.agreement.buyer_reference = invoice.buyer.buyer_reference
 
     seller = doc.trade.agreement.seller
-    _fill_party(seller, invoice.seller)
+    _fill_party(seller, invoice.seller, invoice.outside_vat)
+    if invoice.seller.register_id:
+        seller.legal_organization.id = ("", invoice.seller.register_id)
     if invoice.seller.tax_number:
         seller.tax_registrations.add(TaxRegistration(id=("FC", invoice.seller.tax_number)))
     seller.contact.person_name = invoice.seller.contact_name
@@ -580,11 +731,19 @@ def build_xml(invoice: Invoice) -> bytes:
     seller.contact.email.address = invoice.seller.email
 
     buyer = doc.trade.agreement.buyer
-    _fill_party(buyer, invoice.buyer)
+    _fill_party(buyer, invoice.buyer, invoice.outside_vat)
     if invoice.buyer.email:
         buyer.contact.email.address = invoice.buyer.email
 
     doc.trade.delivery.event.occurrence = invoice.delivery_date
+    # BR-IC-12 wants the country, BR-DE-10 and BR-DE-11 then also city and postal code
+    if invoice.exemption and invoice.exemption.category == "K":
+        ship_to = doc.trade.delivery.ship_to
+        ship_to.name = invoice.buyer.name
+        ship_to.address.line_one = invoice.buyer.street
+        ship_to.address.postcode = invoice.buyer.zip
+        ship_to.address.city_name = invoice.buyer.city
+        ship_to.address.country_id = invoice.buyer.country
 
     for line in invoice.lines:
         item = LineItem()
@@ -593,8 +752,10 @@ def build_xml(invoice: Invoice) -> bytes:
         item.agreement.net.amount = line.unit_price
         item.delivery.billed_quantity = (line.quantity, line.unit)
         item.settlement.trade_tax.type_code = "VAT"
-        item.settlement.trade_tax.category_code = "S" if line.vat_rate else "Z"
-        item.settlement.trade_tax.rate_applicable_percent = line.vat_rate
+        item.settlement.trade_tax.category_code = invoice.category(line.vat_rate)
+        # BR-O-05 forbids the rate here, BR-DE-14 still wants it in the breakdown
+        if not invoice.outside_vat:
+            item.settlement.trade_tax.rate_applicable_percent = line.vat_rate
         item.settlement.monetary_summation.total_amount = line.net
         doc.trade.items.add(item)
 
@@ -603,7 +764,10 @@ def build_xml(invoice: Invoice) -> bytes:
         tax.calculated_amount = group.tax
         tax.basis_amount = group.basis
         tax.type_code = "VAT"
-        tax.category_code = group.category
+        tax.category_code = invoice.category(group.rate)
+        if not group.rate and invoice.exemption:
+            tax.exemption_reason = invoice.exemption.reason
+            tax.exemption_reason_code = invoice.exemption.code
         tax.rate_applicable_percent = group.rate
         doc.trade.settlement.trade_tax.add(tax)
 

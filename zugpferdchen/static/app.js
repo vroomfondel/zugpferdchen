@@ -96,6 +96,20 @@ function setupLines() {
     recalculate();
   });
   body.addEventListener("input", recalculate);
+
+  // Mirrors parse_exemption(): no VAT at all within a VAT group
+  const exemption = document.getElementById("exemption");
+  const vatGroup = document.querySelector("[data-vat-group]");
+  exemption.addEventListener("change", () => {
+    if (!exemption.dataset.outsideVat.split(" ").includes(exemption.value)) return;
+    for (const row of body.rows) field(row, "vat_rate").value = "0";
+    recalculate();
+  });
+  vatGroup.addEventListener("change", () => {
+    if (!vatGroup.checked && exemption.value !== "vat_group") return;
+    exemption.value = vatGroup.checked ? "vat_group" : "";
+    exemption.dispatchEvent(new Event("change"));
+  });
   recalculate();
 }
 
@@ -111,6 +125,10 @@ function setupProfiles() {
         const fallback = input.name.endsWith("country") ? "DE" : "";
         input.value = (profile && profile[input.name.slice(prefix.length)]) || fallback;
       }
+      const vatGroup = fieldset.querySelector("[data-vat-group]");
+      if (!vatGroup) return;
+      vatGroup.checked = Boolean(profile && profile.vat_group);
+      vatGroup.dispatchEvent(new Event("change"));
     });
   }
 }

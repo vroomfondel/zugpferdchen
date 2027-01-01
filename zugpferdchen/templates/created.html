@@ -15,6 +15,7 @@
     <dt>Kunde</dt><dd>{{ invoice.buyer.name }}</dd>
     <dt>Netto</dt><dd>{{ totals.net|eur }}</dd>
     {% for g in totals.groups %}<dt>USt {{ g.rate }} % auf {{ g.basis|eur }}</dt><dd>{{ g.tax|eur }}</dd>{% endfor %}
+    {% if invoice.exemption %}<dt>Grund für 0 % USt</dt><dd>{{ invoice.exemption.reason or invoice.exemption.label }}</dd>{% endif %}
     <dt><strong>Brutto</strong></dt><dd><strong>{{ totals.gross|eur }}</strong></dd>
   </dl>
   <p class="hint">Bitte Beträge mit dem sichtbaren PDF vergleichen; sie werden nicht automatisch abgeglichen.</p>

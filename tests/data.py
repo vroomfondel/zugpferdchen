@@ -50,4 +50,4 @@ ROWS = [
 def form_values(**override: str) -> dict[str, str]:
     """Return complete invoice form values, with the given keys overridden."""
     values = {f"seller_{k}": v for k, v in SELLER.items()} | {f"buyer_{k}": v for k, v in BUYER.items()}
-    return values | {"number": "TEST-0001", "issue_date": "2027-01-01"} | override
+    return values | {"number": "TEST-0001", "issue_date": "2027-01-01", "exemption": "zero_rate"} | override

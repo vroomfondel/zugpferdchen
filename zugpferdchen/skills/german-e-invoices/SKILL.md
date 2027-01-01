@@ -58,6 +58,13 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
    - Buyer: `name`, `street`, `zip`, `city`, `vat_id`, `buyer_reference` (BT-10, for public buyers the Leitweg-ID).
    - Line: `description`, `quantity`, `unit_price` (net), `vat_rate`, `unit` (`H87` piece, `HUR` hour, `DAY` day,
      `MON` month, `LS` lump sum, `C62` unit).
+   - Lines with `vat_rate` 0 need the `exemption` of the invoice: `vat_group` (Organschaft), `reverse_charge` (the buyer
+     owes the VAT: §13b or services to EU companies),
+     `eu_goods` (goods delivered to the address of a company in another EU country, with its VAT ID there),
+     `small_business` (§19), `exempt` (§4 and others), `not_taxable`, `zero_rate`. `exempt` and `not_taxable` also need
+     a German `exemption_reason`. Ask the user for the reason, it is a tax decision.
+   - VAT group: set `vat_group` of the buyer. Every line has `vat_rate` 0 and the seller needs `register_id`
+     (Handelsregisternummer). The XML then contains no VAT IDs; a buyer without one needs `email`.
    - Numbers: send JSON numbers, or strings without thousands separators.
 3. Call `create_invoice`.
 4. Compare `net`, `tax` and `gross` of the result with the totals printed on the PDF. If they differ, tell the user
@@ -72,9 +79,9 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
 - At most 30 results per upload and 20 attachments per e-mail; ZIP attachments are not unpacked.
 - The upload limit is 25 MB unless the server is configured otherwise.
 - XRechnung 2.0 to 2.3 is checked against the last KoSIT configuration of that version.
-- Creating: invoices only (type 380) in EUR, tax rates 19 %, 7 % and 0 % (category `Z`).
-- Creating does not support: §19 small businesses, tax exemption, reverse charge, intra-community supply,
-  allowances and charges, prepayments, structured cash discounts, credit notes as a type of their own. Say so
-  instead of working around it (a 0 % rate is not a substitute for tax exemption or reverse charge).
-- Both parties need a VAT ID (electronic address).
+- Creating: invoices only (type 380) in EUR, tax rates 19 %, 7 % and 0 %.
+- Creating does not support: exports to non-EU countries, a delivery address other than the buyer's, allowances and
+  charges, prepayments, structured cash discounts, credit notes as a type of their own. Say so instead of working
+  around it with another `exemption`.
+- Both parties need a VAT ID, except for sales that are not subject to VAT.
 - The result is embedded as `factur-x.xml` with the XMP profile `EN 16931`.

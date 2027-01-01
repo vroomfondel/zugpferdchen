@@ -136,6 +136,16 @@ def test_new_profile_does_not_overwrite(client: TestClient) -> None:
     assert "Neustadt" in client.get("/profiles/sellers/edit/muster-gmbh").text
 
 
+def test_vat_group_profile(client: TestClient, tmp_path: Path) -> None:
+    data = BUYER | {"vat_id": "", "email": "a@example.com", "vat_group": "1"}
+    client.post("/profiles/customers/save", data=data)
+    assert '"vat_group": "1"' in (tmp_path / "customers" / "beispiel-ag.json").read_text()
+    checked = 'name="vat_group" value="1" data-vat-group checked'
+    assert checked in client.get("/profiles/customers/edit/beispiel-ag").text
+    client.post("/profiles/customers/save", data=BUYER | {"slug": "beispiel-ag"})
+    assert checked not in client.get("/profiles/customers/edit/beispiel-ag").text
+
+
 def test_invalid_profile_not_saved(client: TestClient, tmp_path: Path) -> None:
     assert client.post("/profiles/sellers/save", data=SELLER | {"iban": "DE00"}).status_code == 422
     assert not (tmp_path / "sellers").exists()

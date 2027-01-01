@@ -4,7 +4,7 @@ import base64
 import binascii
 import contextlib
 from collections.abc import AsyncIterator, Callable
-from typing import Annotated, NotRequired, Protocol, TypedDict
+from typing import Annotated, Literal, NotRequired, Protocol, TypedDict
 
 from mcp.extensions.skills.server import Skills
 from mcp.server.mcpserver import MCPServer
@@ -114,8 +114,13 @@ class SellerInput(TypedDict):
     zip: str
     city: str
     country: NotRequired[Annotated[str, Field(description="ISO 3166 alpha-2, default DE")]]
-    vat_id: Annotated[str, Field(description="VAT identification number, e.g. DE123456788")]
+    vat_id: NotRequired[
+        Annotated[str, Field(description="VAT ID, e.g. DE123456788; only optional if the sale is not subject to VAT")]
+    ]
     tax_number: NotRequired[str]
+    register_id: NotRequired[
+        Annotated[str, Field(description="Commercial register number; required if the sale is not subject to VAT")]
+    ]
     contact_name: str
     phone: str
     email: str
@@ -133,7 +138,10 @@ class BuyerInput(TypedDict):
     zip: str
     city: str
     country: NotRequired[Annotated[str, Field(description="ISO 3166 alpha-2, default DE")]]
-    vat_id: Annotated[str, Field(description="VAT identification number")]
+    vat_id: NotRequired[Annotated[str, Field(description="VAT ID; only optional with vat_group and email")]]
+    vat_group: NotRequired[
+        Annotated[bool, Field(description="Same German VAT group (Organschaft) as the seller: never charge VAT")]
+    ]
     buyer_reference: Annotated[str, Field(description="Buyer reference (BT-10), the Leitweg-ID for public buyers")]
     email: NotRequired[str]
 
@@ -148,7 +156,7 @@ class LineInput(TypedDict):
         Annotated[str, Field(description="H87 piece (default), HUR hour, DAY day, MON month, LS flat, C62 unit")]
     ]
     unit_price: Annotated[Number, Field(description="Net price per unit in EUR, not negative")]
-    vat_rate: Annotated[Number, Field(description="19, 7 or 0 (percent)")]
+    vat_rate: Annotated[Number, Field(description="19, 7 or 0 (percent); 0 needs the exemption of the invoice")]
 
 
 class InvoiceInput(TypedDict):
@@ -160,6 +168,15 @@ class InvoiceInput(TypedDict):
     due_date: NotRequired[str]
     payment_terms: NotRequired[Annotated[str, Field(description="Needed if neither due_date nor seller terms exist")]]
     note: NotRequired[str]
+    exemption: NotRequired[
+        Annotated[
+            Literal["vat_group", "reverse_charge", "eu_goods", "small_business", "exempt", "not_taxable", "zero_rate"],
+            Field(description="Why lines have a VAT rate of 0; vat_group and not_taxable need 0 on every line"),
+        ]
+    ]
+    exemption_reason: NotRequired[
+        Annotated[str, Field(description="German reason text, required for exempt and not_taxable")]
+    ]
     seller: SellerInput
     buyer: BuyerInput
     lines: list[LineInput]
@@ -214,9 +231,12 @@ def _form(invoice: InvoiceInput) -> tuple[dict[str, str], list[dict[str, str]]]:
         "due_date": invoice.get("due_date", ""),
         "payment_terms": invoice.get("payment_terms", ""),
         "note": invoice.get("note", ""),
+        "exemption": invoice.get("exemption", ""),
+        "exemption_reason": invoice.get("exemption_reason", ""),
     }
     data |= {f"seller_{key}": str(value) for key, value in invoice["seller"].items()}
     data |= {f"buyer_{key}": str(value) for key, value in invoice["buyer"].items()}
+    data["buyer_vat_group"] = "1" if invoice["buyer"].get("vat_group") else ""
     rows = [
         {
             "position": line.get("position", ""),

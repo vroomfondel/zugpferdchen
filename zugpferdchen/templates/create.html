@@ -23,6 +23,7 @@
   <div class="grid">
     {% for name, label, required in fields[kind] %}{{ input(prefix ~ name, label, required, autocomplete="section-" ~ kind ~ " " ~ autocomplete[name] if name in autocomplete else "off") }}{% endfor %}
   </div>
+  {% if kind == "customers" %}{{ m.vat_group(prefix ~ "vat_group", values) }}{% endif %}
   <label class="check"><input type="checkbox" name="{{ prefix }}save" value="1"> als Profil speichern (bzw. gewähltes Profil aktualisieren)</label>
 </fieldset>
 {% endmacro %}
@@ -88,6 +89,15 @@
     </table>
     </div>
     <button type="button" class="secondary" id="add-line">+ Position</button>
+    <div class="grid">
+      <label>Grund für 0 % USt (Pflicht bei Positionen mit 0 %)
+        <select id="exemption" name="exemption" data-outside-vat="{{ outside_vat|join(' ') }}">
+          <option value="">– keiner –</option>
+          {% for key, label in exemptions.items() %}<option value="{{ key }}"{% if values.get("exemption") == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      {{ input("exemption_reason", "Text zum Grund (leer = Standardtext, falls vorhanden)") }}
+    </div>
     <dl id="totals" aria-live="polite"></dl>
   </fieldset>
 

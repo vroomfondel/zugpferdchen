@@ -56,3 +56,7 @@
 </details>
 {% endif %}
 {% endmacro %}
+
+{% macro vat_group(name, values) %}
+<label class="check"><input type="checkbox" name="{{ name }}" value="1" data-vat-group{% if values.get(name) %} checked{% endif %}> gehört zur selben umsatzsteuerlichen Organschaft wie der Rechnungssteller (Rechnungen ohne USt)</label>
+{% endmacro %}

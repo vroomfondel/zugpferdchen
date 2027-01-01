@@ -55,6 +55,26 @@ and basic auth; its header says what to adapt.
 The app has no authentication of its own, so never expose it without a reverse proxy that adds it. Pin the images to a
 `sha-<commit>` tag instead of `latest` to decide yourself when to update.
 
+## Invoices without VAT
+
+Lines with 0 % need a reason, chosen below the lines. It decides the VAT category in the XML, so it is a tax decision.
+
+| Reason              | Category | Rules                                                                                    |
+|---------------------|----------|------------------------------------------------------------------------------------------|
+| VAT group           | `O`      | German *Organschaft*. All lines 0 %, seller needs a commercial register number.          |
+| Reverse charge      | `AE`     | The buyer owes the VAT, also for services to EU companies. Both parties need a VAT ID.   |
+| EU goods            | `K`      | Goods delivered to a company in another EU country, with its VAT ID from there.          |
+| Small business      | `E`      | § 19 UStG.                                                                               |
+| Exempt              | `E`      | For example § 4 UStG; the reason has to be entered as text.                              |
+| Not subject to VAT  | `O`      | For example pass-through items; same rules as for a VAT group, reason as text.           |
+| Zero rate           | `Z`      | § 12 (3) UStG, photovoltaics.                                                            |
+
+Mark a customer of the same VAT group in the customer profile: the form then sets everything to 0 % and refuses lines
+with VAT. Invoices of category `O` must not contain VAT IDs, so the XML leaves them out as tax registration and only
+uses them as electronic address; without a VAT ID the email address takes that role.
+For EU goods the address of the buyer is also the delivery address. Exports to other countries are not supported. VAT
+IDs are checked by format and check digit, not against VIES.
+
 ## ODT import
 
 The form can fill in number, dates and positions from an ODT invoice. This is an optional shortcut for one specific
@@ -202,10 +222,11 @@ twice:
 
 - At most 30 results per upload and 20 attachments per email; ZIP attachments are not unpacked.
 - XRechnung 2.0 to 2.3 is checked against the last KoSIT configuration of that version.
-- Invoices only (type 380) in EUR, tax rates 19 %, 7 % and 0 % (category `Z`).
-- Not supported: §19 small businesses, tax exemption, reverse charge, intra-community supply, allowances and charges,
+- Invoices only (type 380) in EUR, tax rates 19 %, 7 % and 0 %, see [Invoices without VAT](#invoices-without-vat).
+- Not supported: exports to non-EU countries, a delivery address other than the buyer's, allowances and charges,
   prepayments, structured cash discounts, credit notes as a type of their own.
-- Both parties need a VAT ID (electronic address). For EU countries its check digit has to be right.
+- Both parties need a VAT ID, except for sales that are not subject to VAT. For EU countries its check digit has to be
+  right.
 - Amounts are not compared with the visible PDF.
 - Embedded as `factur-x.xml` with the XMP profile `EN 16931`.
 
