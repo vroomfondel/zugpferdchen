@@ -114,7 +114,7 @@ class SellerInput(TypedDict):
     zip: str
     city: str
     country: NotRequired[Annotated[str, Field(description="ISO 3166 alpha-2, default DE")]]
-    vat_id: Annotated[str, Field(description="VAT identification number, e.g. DE123456789")]
+    vat_id: Annotated[str, Field(description="VAT identification number, e.g. DE123456788")]
     tax_number: NotRequired[str]
     contact_name: str
     phone: str

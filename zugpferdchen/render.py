@@ -16,10 +16,7 @@ STYLESHEETS = {"cii": "cii-xr", "ubl-invoice": "ubl-invoice-xr", "ubl-creditnote
 MAX_XML = 5 * 1024 * 1024
 # the viewer needs scripts for its tabs; show every section instead
 EXTRA_CSS = (
-    "<style>.menue,.noscript,.btnDownload,#uebersichtDownload{display:none}.divShow,.divHide{display:block}"
-    ".borderSpacing .boxdaten.wert{overflow-wrap:normal}"
-    # the specification identifier (BT-24) has no break point
-    "@media(max-width:600px){.borderSpacing .boxdaten.wert{overflow-wrap:anywhere}}</style>"
+    "<style>.menue,.noscript,.btnDownload,#uebersichtDownload{display:none}.divShow,.divHide{display:block}</style>"
 )
 
 

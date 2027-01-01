@@ -182,7 +182,7 @@ twice:
 - Invoices only (type 380) in EUR, tax rates 19 %, 7 % and 0 % (category `Z`).
 - Not supported: §19 small businesses, tax exemption, reverse charge, intra-community supply, allowances and charges,
   prepayments, structured cash discounts, credit notes as a type of their own.
-- Both parties need a VAT ID (electronic address).
+- Both parties need a VAT ID (electronic address). For EU countries its check digit has to be right.
 - Amounts are not compared with the visible PDF.
 - Embedded as `factur-x.xml` with the XMP profile `EN 16931`.
 

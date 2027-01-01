@@ -54,6 +54,7 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
    - Invoice: `number`, `issue_date`, `lines`; optional `delivery_date`, `due_date`, `payment_terms`, `note`.
      Payment terms or a due date are required.
    - Seller: `name`, `street`, `zip`, `city`, `vat_id`, `contact_name`, `phone`, `email`, `iban`.
+     VAT IDs of EU countries are rejected if the check digit is wrong; ask the user instead of guessing.
    - Buyer: `name`, `street`, `zip`, `city`, `vat_id`, `buyer_reference` (BT-10, for public buyers the Leitweg-ID).
    - Line: `description`, `quantity`, `unit_price` (net), `vat_rate`, `unit` (`H87` piece, `HUR` hour, `DAY` day,
      `LS` lump sum, `C62` unit).

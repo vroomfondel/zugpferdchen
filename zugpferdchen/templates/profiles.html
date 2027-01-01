@@ -6,7 +6,7 @@
 <section class="card">
   <h2>{{ kinds[kind][0] }}</h2>
   {% if items %}
-  <div class="scroll"><table>
+  <div class="scroll"><table class="profiles">
     <thead><tr><th>Name</th><th>Ort</th><th>USt-IdNr.</th><th></th></tr></thead>
     <tbody>
     {% for slug, p in items.items() %}

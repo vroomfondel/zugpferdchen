@@ -41,6 +41,7 @@ dependencies = [
     "saxonche>=13.1",             # XSLT 3.0 for the readable invoice view
     "mcp[skills]>=2.4.1",         # MCP endpoint; 2.4 adds the Skills extension (SEP-2640)
     "pydantic>=2.14",             # schemas of the MCP tools
+    "python-stdnum>=2.2",         # check digits of VAT IDs
     "loguru>=0.8",
     "tabulate>=0.10",             # startup banner
 ]

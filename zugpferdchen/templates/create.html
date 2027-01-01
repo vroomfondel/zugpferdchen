@@ -2,9 +2,9 @@
 {% import "macros.html" as m %}
 {% block title %}Erstellen{% endblock %}
 
-{% macro input(name, label, required=false, type="text") %}
+{% macro input(name, label, required=false, type="text", autocomplete="off") %}
 <label>{{ label }}{% if required %} *{% endif %}
-  <input type="{{ type }}" name="{{ name }}" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}>
+  <input type="{{ type }}" id="{{ name }}" name="{{ name }}" autocomplete="{{ autocomplete }}" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}>
 </label>
 {% endmacro %}
 
@@ -21,7 +21,7 @@
     </select>
   </label>
   <div class="grid">
-    {% for name, label, required in fields[kind] %}{{ input(prefix ~ name, label, required) }}{% endfor %}
+    {% for name, label, required in fields[kind] %}{{ input(prefix ~ name, label, required, autocomplete="section-" ~ kind ~ " " ~ autocomplete[name] if name in autocomplete else "off") }}{% endfor %}
   </div>
   <label class="check"><input type="checkbox" name="{{ prefix }}save" value="1"> als Profil speichern (bzw. gewähltes Profil aktualisieren)</label>
 </fieldset>
@@ -30,13 +30,14 @@
 {% block content %}
 <h1>E-Rechnung erstellen</h1>
 {% if check %}<section class="card"><h2>Prüfergebnis</h2>{{ m.report(check) }}</section>{% endif %}
-<form method="post" action="/create" enctype="multipart/form-data">
+<form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" data-max-bytes="{{ max_bytes }}">
   <button name="action" value="create" class="default-submit" tabindex="-1" aria-hidden="true"></button>
   <fieldset class="card">
     <legend>Dateien</legend>
     <label>Sichtbare Rechnung als PDF (digital oder Scan, max. {{ max_mb }} MB) *
       <input type="file" name="pdf" accept=".pdf,application/pdf">
     </label>
+    <div class="box bad" id="too-large" role="alert" hidden>Die gewählten Dateien sind zu groß, zusammen sind höchstens {{ max_mb }} MB erlaubt.</div>
     {% if errors %}<p class="hint">Dateien müssen nach einem Fehler erneut ausgewählt werden.</p>{% endif %}
     <details>
       <summary>Optional: Nummer, Datum und Positionen aus einem ODT übernehmen</summary>
@@ -56,12 +57,12 @@
       {{ input("issue_date", "Rechnungsdatum", true, "date") }}
       {{ input("delivery_date", "Liefer-/Leistungsdatum (leer = Rechnungsdatum)", false, "date") }}
       {{ input("due_date", "Fällig am", false, "date") }}
-      <label>Währung <input value="EUR" disabled></label>
+      <label>Währung <input id="currency" value="EUR" autocomplete="off" disabled></label>
     </div>
     <label>Zahlungsbedingungen (leer = Standard des Rechnungsstellers)
-      <input name="payment_terms" value="{{ values.get('payment_terms', '') }}">
+      <input id="payment_terms" name="payment_terms" autocomplete="off" value="{{ values.get('payment_terms', '') }}">
     </label>
-    <label>Bemerkung <textarea name="note" rows="2">{{ values.get('note', '') }}</textarea></label>
+    <label>Bemerkung <textarea id="note" name="note" autocomplete="off" rows="2">{{ values.get('note', '') }}</textarea></label>
   </fieldset>
 
   <fieldset class="card">

@@ -7,7 +7,7 @@
   <div class="grid">
     {% for name, label, required in fields[kind] %}
     <label>{{ label }}{% if required %} *{% endif %}
-      <input name="{{ name }}" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}>
+      <input id="{{ name }}" name="{{ name }}" autocomplete="{{ autocomplete.get(name, 'off') }}" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}>
     </label>
     {% endfor %}
   </div>

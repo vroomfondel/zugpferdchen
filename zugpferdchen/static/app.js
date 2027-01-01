@@ -115,5 +115,25 @@ function setupProfiles() {
   }
 }
 
+// The server drops a request that is too large together with all form values
+function setupUploadLimit() {
+  const form = document.querySelector("form[data-max-bytes]");
+  if (!form) return;
+  const message = document.getElementById("too-large");
+  const inputs = [...form.querySelectorAll("input[type=file]")];
+  const check = () => {
+    const size = inputs.flatMap((input) => [...input.files]).reduce((sum, file) => sum + file.size, 0);
+    message.hidden = size <= Number(form.dataset.maxBytes);
+    return message.hidden;
+  };
+  for (const input of inputs) input.addEventListener("change", check);
+  form.addEventListener("submit", (event) => {
+    if (check()) return;
+    event.preventDefault();
+    message.scrollIntoView({ block: "center" });
+  });
+}
+
 setupLines();
+setupUploadLimit();
 setupProfiles();

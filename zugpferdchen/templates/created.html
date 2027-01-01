@@ -13,9 +13,9 @@
   <dl class="summary">
     <dt>Rechnungssteller</dt><dd>{{ invoice.seller.name }}</dd>
     <dt>Kunde</dt><dd>{{ invoice.buyer.name }}</dd>
-    <dt>Netto</dt><dd>{{ totals.net }} EUR</dd>
-    {% for g in totals.groups %}<dt>USt {{ g.rate }} % auf {{ g.basis }}</dt><dd>{{ g.tax }} EUR</dd>{% endfor %}
-    <dt><strong>Brutto</strong></dt><dd><strong>{{ totals.gross }} EUR</strong></dd>
+    <dt>Netto</dt><dd>{{ totals.net|eur }}</dd>
+    {% for g in totals.groups %}<dt>USt {{ g.rate }} % auf {{ g.basis|eur }}</dt><dd>{{ g.tax|eur }}</dd>{% endfor %}
+    <dt><strong>Brutto</strong></dt><dd><strong>{{ totals.gross|eur }}</strong></dd>
   </dl>
   <p class="hint">Bitte Beträge mit dem sichtbaren PDF vergleichen; sie werden nicht automatisch abgeglichen.</p>
 </section>

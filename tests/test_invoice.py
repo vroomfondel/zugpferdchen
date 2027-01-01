@@ -53,6 +53,34 @@ def test_duplicate_position() -> None:
         core.make_invoice(form_values(), [ROWS[0], ROWS[0]])
 
 
+def test_errors_name_the_shown_position() -> None:
+    rows = [ROWS[0], ROWS[2] | {"description": ""}]
+    with pytest.raises(core.InvoiceError) as caught:
+        core.make_invoice(form_values(), rows)
+    assert caught.value.errors == ["Position 3: Bezeichnung fehlt."]
+
+
+def test_no_negative_zero() -> None:
+    rows = [ROWS[0], ROWS[2] | {"quantity": "-1"}]
+    built = core.make_invoice(form_values(), rows)
+    assert str(core.compute_totals(built.lines).groups[1].tax) == "0.00"
+    assert b"-0.00" not in core.build_xml(built)
+    assert str(core.money(Decimal("-0.001"))) == "0.00"
+
+
+@pytest.mark.parametrize(
+    "vat_id", ["DE123456788", "de 123.456.788", "ATU12345675", "EL094259216", "CHE-107.787.577 MWST"]
+)
+def test_vat_id_accepted(vat_id: str) -> None:
+    assert core.make_invoice(form_values(buyer_vat_id=vat_id), ROWS).buyer.vat_id.isalnum()
+
+
+@pytest.mark.parametrize("vat_id", ["DE1", "ABC", "DE123456789", "123456788", "ATU12345670"])
+def test_vat_id_rejected(vat_id: str) -> None:
+    with pytest.raises(core.InvoiceError, match="Kunde: USt-IdNr"):
+        core.make_invoice(form_values(buyer_vat_id=vat_id), ROWS)
+
+
 def test_xml_content() -> None:
     built = core.make_invoice(form_values(note="Hinweis\x00"), ROWS)
     root = ET.fromstring(core.build_xml(built))

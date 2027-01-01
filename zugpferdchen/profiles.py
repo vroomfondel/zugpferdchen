@@ -83,6 +83,17 @@ class ProfileStore[T: Party]:
                 continue
         return dict(sorted(found.items(), key=lambda item: item[1].name.lower()))
 
+    def has_name(self, name: str) -> bool:
+        """Tell whether a profile of this name exists, ignoring case.
+
+        Args:
+            name: Profile name.
+
+        Returns:
+            True if there is one.
+        """
+        return any(profile.name.casefold() == name.casefold() for profile in self.all().values())
+
     def free_slug(self, name: str) -> str:
         """Find the slug under which a profile of this name can be saved.
 

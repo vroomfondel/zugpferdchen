@@ -14,6 +14,7 @@ from drafthorse.models.note import IncludedNote
 from drafthorse.models.party import TaxRegistration, TradeParty
 from drafthorse.models.payment import PaymentMeans, PaymentTerms
 from drafthorse.models.tradelines import LineItem
+from stdnum.eu import vat
 
 type JsonValue = str | int | float | bool | None | list[JsonValue] | dict[str, JsonValue]
 
@@ -60,6 +61,8 @@ VAT_EAS = {
     "SM": "9951",
     "TR": "9952",
 }
+# prefixes of VAT IDs with a known check digit; Greece uses EL, Northern Ireland XI
+EU_VAT_PREFIXES = {code.upper() for code in vat.MEMBER_STATES} - {"GR"} | {"EL", "XI"}
 XML_ILLEGAL = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
@@ -73,6 +76,20 @@ def clean(value: JsonValue) -> str:
         The cleaned string.
     """
     return XML_ILLEGAL.sub("", str(value or "")).strip()
+
+
+def vat_id_valid(vat_id: str) -> bool:
+    """Check a VAT ID: format and check digit for the EU, only the country prefix for other countries.
+
+    Args:
+        vat_id: VAT ID in upper case without spaces.
+
+    Returns:
+        True if the VAT ID is plausible.
+    """
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9+*]{2,}", vat_id):
+        return False
+    return vat_id[:2] not in EU_VAT_PREFIXES or vat.is_valid(vat_id)
 
 
 @dataclass(frozen=True)
@@ -113,6 +130,8 @@ class Party:
         for key in ("vat_id", "iban", "bic"):
             if key in values:
                 values[key] = values[key].replace(" ", "").upper()
+        # often printed with separators: DE 123.456.788, CHE-107.787.577 MWST
+        values["vat_id"] = re.sub(r"[.\-]", "", values["vat_id"])
         return cls(**values)
 
     def to_dict(self) -> dict[str, str]:
@@ -138,6 +157,8 @@ class Party:
             errors.append(f"{who}: Land muss ein zweistelliger ISO-Code sein (z. B. DE).")
         elif self.country not in VAT_EAS:
             errors.append(f"{who}: Land {self.country} wird nicht unterstützt.")
+        if self.vat_id and not vat_id_valid(self.vat_id):
+            errors.append(f"{who}: USt-IdNr. {self.vat_id} ist ungültig (Format oder Prüfziffer).")
         if self.email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", self.email):
             errors.append(f"{who}: E-Mail-Adresse ist ungültig.")
         return errors
@@ -339,7 +360,8 @@ def money(value: Decimal) -> Decimal:
     Returns:
         The amount with two decimal places.
     """
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+    # + 0 turns -0.00 into 0.00, KoSIT rejects a negative zero (BR-Z-09)
+    return value.quantize(CENT, rounding=ROUND_HALF_UP) + 0
 
 
 def parse_decimal(text: str) -> Decimal:
@@ -408,8 +430,8 @@ def parse_lines(rows: list[dict[str, str]]) -> tuple[tuple[Line, ...], list[str]
     for index, row in enumerate(rows, start=1):
         if not any(clean(row.get(k)) for k in ("description", "unit_price")):
             continue
-        label = f"Position {index}"
         position = clean(row.get("position")) or str(index)
+        label = f"Position {position}"
         if position in seen:
             errors.append(f"{label}: Positionsnummer {position} ist doppelt.")
         seen.add(position)

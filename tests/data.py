@@ -6,7 +6,7 @@ SELLER = {
     "zip": "12345",
     "city": "Musterstadt",
     "country": "DE",
-    "vat_id": "DE123456789",
+    "vat_id": "DE123456788",
     "tax_number": "",
     "contact_name": "Max Mustermann",
     "phone": "+49 30 000000",
@@ -22,7 +22,7 @@ BUYER = {
     "zip": "54321",
     "city": "Beispielhausen",
     "country": "DE",
-    "vat_id": "DE987654321",
+    "vat_id": "DE987654328",
     "email": "",
     "buyer_reference": "KUNDE-0001",
 }

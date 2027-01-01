@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ from tests.data import BUYER, SELLER, form_values
 from zugpferdchen import kosit
 from zugpferdchen.config import Settings
 from zugpferdchen.invoice import Seller
-from zugpferdchen.main import create_app
+from zugpferdchen.main import create_app, format_eur
 from zugpferdchen.odt import OdtError, parse_odt
 from zugpferdchen.profiles import ProfileStore, slugify
 
@@ -78,6 +79,22 @@ def test_upload_limit(tmp_path: Path) -> None:
     assert "<form" in response.text and "Upload zu groß." in response.text
 
 
+def test_create_upload_limit_is_a_page(tmp_path: Path) -> None:
+    client = make_client(tmp_path, max_upload=1024 * 1024)
+    response = client.post("/create", data=form_values(), files={"pdf": ("a.pdf", b"x" * 3_000_000)})
+    assert response.status_code == 413
+    assert "<form" in response.text and "Erlaubt sind 1 MB" in response.text
+    assert 'data-max-bytes="1048576"' in client.get("/create").text
+
+
+def test_format_eur() -> None:
+    assert [format_eur(Decimal(v)) for v in ("2482.80", "-1234567.05", "0.00")] == [
+        "2.482,80 €",
+        "-1.234.567,05 €",
+        "0,00 €",
+    ]
+
+
 def test_too_many_files(client: TestClient) -> None:
     files = [("file", (f"{n}.xml", b"<a/>")) for n in range(21)]
     response = client.post("/", files=files)
@@ -106,6 +123,17 @@ def test_profiles_roundtrip(client: TestClient, tmp_path: Path) -> None:
     assert "Neustadt" in client.get("/profiles/sellers/edit/muster-gmbh").text
     client.post("/profiles/sellers/delete/muster-gmbh")
     assert not list((tmp_path / "sellers").iterdir())
+
+
+def test_new_profile_does_not_overwrite(client: TestClient) -> None:
+    client.post("/profiles/sellers/save", data=SELLER)
+    data = SELLER | {"name": SELLER["name"].upper(), "city": "Neustadt"}
+    response = client.post("/profiles/sellers/save", data=data)
+    assert response.status_code == 422
+    assert "existiert bereits" in response.text and "Neustadt" in response.text
+    assert SELLER["city"] in client.get("/profiles/sellers/edit/muster-gmbh").text
+    client.post("/create", data=form_values(action="save", seller_save="1", seller_city="Neustadt"))
+    assert "Neustadt" in client.get("/profiles/sellers/edit/muster-gmbh").text
 
 
 def test_invalid_profile_not_saved(client: TestClient, tmp_path: Path) -> None:

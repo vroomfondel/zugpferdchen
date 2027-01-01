@@ -4,6 +4,7 @@ import asyncio
 import base64
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -52,6 +53,17 @@ PROFILE_FIELDS = {
     "customers": PARTY_FIELDS
     + [("buyer_reference", "Käuferreferenz / Leitweg-ID (BT-10)", True), ("email", "E-Mail", False)],
 }
+# HTML autofill tokens of the party fields, all others are "off"
+AUTOCOMPLETE = {
+    "name": "organization",
+    "street": "address-line1",
+    "zip": "postal-code",
+    "city": "address-level2",
+    "country": "country",
+    "contact_name": "name",
+    "phone": "tel",
+    "email": "email",
+}
 MAX_FILES = 20
 # starlette reports too many files and broken multipart data the same way
 UNREADABLE_UPLOAD = f"Der Upload ist nicht lesbar oder enthält mehr als {MAX_FILES} Dateien."
@@ -88,6 +100,18 @@ def data_url(data: bytes, mime: str) -> str:
         The data URL.
     """
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+
+def format_eur(amount: Decimal) -> str:
+    """Format an amount the German way, like formatCents() in app.js.
+
+    Args:
+        amount: Amount with two decimal places.
+
+    Returns:
+        The amount, for example ``2.482,80 €``.
+    """
+    return f"{amount:,.2f} €".translate(str.maketrans(",.", ".,"))
 
 
 async def read_files(form: FormData) -> list[tuple[str, str, bytes]]:
@@ -184,6 +208,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
     templates = Jinja2Templates(directory=BASE / "templates")
     templates.env.filters["b64"] = lambda data: base64.b64encode(data).decode()
+    templates.env.filters["eur"] = format_eur
     templates.env.globals.update(
         data_url=data_url, max_mb=settings.max_upload_bytes // (1024 * 1024), max_files=MAX_FILES, view_limit=MAX_XML
     )
@@ -194,10 +219,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return templates.TemplateResponse(request, name, context, status_code=status)
 
     def upload_error(scope: Scope, status: int, text: str) -> Response | None:
-        """Render a rejected upload of the validator form as its page; other paths get JSON."""
-        if scope["path"] != "/" or status != 413:
+        """Render a rejected upload of a form as its page; other paths get JSON."""
+        if status != 413:
             return None
-        return page(Request(scope), "validate.html", status, error=text)
+        if scope["path"] == "/":
+            return page(Request(scope), "validate.html", status, error=text)
+        if scope["path"] == "/create":
+            text += (
+                f" Erlaubt sind {settings.max_upload_bytes // (1024 * 1024)} MB. Die Eingaben gingen dabei verloren."
+            )
+            return create_page(Request(scope), status=status, error=text)
+        return None
 
     app.add_middleware(
         Guard,
@@ -338,6 +370,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             profiles=profiles,
             kinds=KINDS,
             fields=PROFILE_FIELDS,
+            autocomplete=AUTOCOMPLETE,
+            max_bytes=settings.max_upload_bytes,
             units=core.UNITS,
             rates=[str(r) for r in core.VAT_RATES],
             **context,
@@ -456,6 +490,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             values=values,
             kinds=KINDS,
             fields=PROFILE_FIELDS,
+            autocomplete=AUTOCOMPLETE,
             errors=errors,
         )
 
@@ -489,6 +524,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         slug = values.get("slug", "")
         profile = store.kind.from_mapping(values)
         errors = profile.errors()
+        if not slug and store.has_name(profile.name):
+            errors.append(f"Ein Profil „{profile.name}“ existiert bereits. Bitte das vorhandene bearbeiten.")
         if not errors:
             try:
                 store.save(profile, slug)
