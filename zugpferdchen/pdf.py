@@ -2,13 +2,17 @@
 
 import io
 import logging
+import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import facturx
-from pypdf import PdfReader
+from loguru import logger
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DictionaryObject, StreamObject
 
 from zugpferdchen import xmlsafe
 
@@ -93,7 +97,106 @@ def extract_xml(data: bytes) -> bytes:
     raise NoEmbeddedXml("Das PDF enthält keine eingebettete E-Rechnungs-XML (ZUGFeRD/Factur-X).")
 
 
+def _unicode_maps(writer: PdfWriter) -> Iterator[StreamObject]:
+    """Yield the ToUnicode map of every font, shared ones once."""
+    seen: set[int] = set()
+    for item in writer._objects:
+        font = item.get_object() if item is not None else None
+        if not isinstance(font, DictionaryObject) or "/ToUnicode" not in font:
+            continue
+        stream = font["/ToUnicode"].get_object()
+        if isinstance(stream, StreamObject) and id(stream) not in seen:
+            seen.add(id(stream))
+            yield stream
+
+
+def _replace_targets(cmap: bytes, replace: Callable[[bytes], bytes]) -> bytes:
+    """Apply a function to the hex text that single character codes map to.
+
+    Args:
+        cmap: Decoded ToUnicode map.
+        replace: Receives the lower-case hex digits and returns the new ones.
+
+    Returns:
+        The changed map. Ranges that count up from one text are left alone.
+    """
+
+    def target(match: re.Match[bytes]) -> bytes:
+        return b"<" + replace(re.sub(rb"\s", b"", match[1]).lower()) + b">"
+
+    def chars(block: re.Match[bytes]) -> bytes:
+        return re.sub(rb"(<[^<>]*>\s*)(<[^<>]*>)", lambda m: m[1] + re.sub(rb"<([^<>]*)>", target, m[2]), block[0])
+
+    def ranges(block: re.Match[bytes]) -> bytes:
+        def entry(match: re.Match[bytes]) -> bytes:
+            single = match[2].lower() == match[3].lower() or match[4].startswith(b"[")
+            return match[1] + (re.sub(rb"<([^<>]*)>", target, match[4]) if single else match[4])
+
+        return re.sub(rb"(<([^<>]*)>\s*<([^<>]*)>\s*)(<[^<>]*>|\[[^\]]*\])", entry, block[0])
+
+    cmap = re.sub(rb"beginbfchar.*?endbfchar", chars, cmap, flags=re.DOTALL)
+    return re.sub(rb"beginbfrange.*?endbfrange", ranges, cmap, flags=re.DOTALL)
+
+
+def _rewrite_maps(data: bytes, replace: Callable[[bytes], bytes]) -> bytes:
+    """Apply a function to the targets in all ToUnicode maps of a PDF."""
+    writer = PdfWriter(clone_from=io.BytesIO(data))
+    for stream in _unicode_maps(writer):
+        stream.set_data(_replace_targets(stream.get_data(), replace))
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def _hide_ligatures(data: bytes) -> tuple[bytes, dict[bytes, bytes]]:
+    """Replace texts of several characters in the ToUnicode maps by private-use characters.
+
+    Args:
+        data: Raw PDF bytes.
+
+    Returns:
+        The changed PDF and the original texts by placeholder; no placeholders if there is nothing to hide.
+    """
+    targets: set[bytes] = set()
+
+    def collect(text: bytes) -> bytes:
+        targets.add(text)
+        return text
+
+    for stream in _unicode_maps(PdfWriter(clone_from=io.BytesIO(data))):
+        _replace_targets(stream.get_data(), collect)
+    # every second code, so that gs cannot merge neighbours into a range
+    free = (code for code in (b"%04x" % n for n in range(0xE000, 0xF900, 2)) if code not in targets)
+    hidden = dict(zip(sorted(t for t in targets if len(t) > 4), free, strict=False))
+    if not hidden:
+        return data, {}
+    return _rewrite_maps(data, lambda text: hidden.get(text, text)), {code: text for text, code in hidden.items()}
+
+
 def convert_to_pdfa3(data: bytes, timeout: int = 120) -> bytes:
+    """Convert a PDF to PDF/A-3 and keep the text of ligatures searchable.
+
+    Args:
+        data: Raw PDF bytes.
+        timeout: Timeout in seconds of one Ghostscript run.
+
+    Returns:
+        The PDF/A-3 bytes, without previously embedded files.
+
+    Raises:
+        PdfError: If there is no sRGB ICC profile or the conversion fails.
+    """
+    # pdfwrite of gs 10.05 and 10.06 drops ToUnicode entries with more than one character
+    try:
+        prepared, hidden = _hide_ligatures(data)
+        if hidden:
+            return _rewrite_maps(_ghostscript(prepared, timeout), lambda text: hidden.get(text, text))
+    except Exception:
+        logger.warning("Ligatures are not kept, converting the original PDF")
+    return _ghostscript(data, timeout)
+
+
+def _ghostscript(data: bytes, timeout: int) -> bytes:
     """Convert a PDF to PDF/A-3 with Ghostscript.
 
     Args:

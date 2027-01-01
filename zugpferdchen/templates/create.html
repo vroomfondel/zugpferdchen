@@ -41,6 +41,7 @@
     {% if errors %}<p class="hint">Dateien müssen nach einem Fehler erneut ausgewählt werden.</p>{% endif %}
     <details>
       <summary>Optional: Nummer, Datum und Positionen aus einem ODT übernehmen</summary>
+      <p class="hint">Das klappt nur mit einem festen Aufbau: Tabelle mit den Spalten Pos., Menge, Bezeichnung, Leistungszeitraum, Einheit, E-Preis und G-Preis, darunter die Summen. <a href="/static/beispielrechnung.odt" download>Beispiel-ODT herunterladen</a></p>
       <label>ODT-Rechnung <input type="file" name="odt" accept=".odt"></label>
       <button name="action" value="odt" class="secondary" formnovalidate>Aus ODT übernehmen</button>
     </details>

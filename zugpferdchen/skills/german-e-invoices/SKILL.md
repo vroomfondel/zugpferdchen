@@ -57,7 +57,7 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
      VAT IDs of EU countries are rejected if the check digit is wrong; ask the user instead of guessing.
    - Buyer: `name`, `street`, `zip`, `city`, `vat_id`, `buyer_reference` (BT-10, for public buyers the Leitweg-ID).
    - Line: `description`, `quantity`, `unit_price` (net), `vat_rate`, `unit` (`H87` piece, `HUR` hour, `DAY` day,
-     `LS` lump sum, `C62` unit).
+     `MON` month, `LS` lump sum, `C62` unit).
    - Numbers: send JSON numbers, or strings without thousands separators.
 3. Call `create_invoice`.
 4. Compare `net`, `tax` and `gross` of the result with the totals printed on the PDF. If they differ, tell the user

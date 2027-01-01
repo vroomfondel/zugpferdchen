@@ -55,6 +55,29 @@ and basic auth; its header says what to adapt.
 The app has no authentication of its own, so never expose it without a reverse proxy that adds it. Pin the images to a
 `sha-<commit>` tag instead of `latest` to decide yourself when to update.
 
+## ODT import
+
+The form can fill in number, dates and positions from an ODT invoice. This is an optional shortcut for one specific
+German layout, not a general ODT reader; any other invoice can be entered by hand or through MCP. Start from the
+[sample file](zugpferdchen/static/beispielrechnung.odt), which the form also offers as a download.
+
+- **Head**: the text `Nr:`, `Ort:` and `Dat.:` in this order, with the date as `DD.MM.YYYY`.
+- **Table**: seven columns in this order. Known headings in another order are rejected.
+- **Totals**: rows of three cells below the positions, labelled `Netto` (optional), `USt` (with the rate, such as
+  `19% USt`) and `Ges`. They are compared with the computed totals, and the form warns about any difference.
+
+| Column              | Content                                                                                       |
+|---------------------|-----------------------------------------------------------------------------------------------|
+| `Pos.`              | Number. With several VAT rates, asterisks refer to a VAT row: `3 **` belongs to `** 19% USt`. |
+| `Menge`             | Quantity, negative for deductions.                                                            |
+| `Bezeichnung`       | Item name.                                                                                    |
+| `Leistungszeitraum` | Used as the delivery date if all positions have the same `DD.MM.YYYY`.                        |
+| `Einheit`           | `Stück`, `h`, `Tag`, `monatlich`, `pauschal` and common short forms; others become `Stück`.   |
+| `E-Preis`           | Net price per unit.                                                                           |
+| `G-Preis`           | Net line total, only compared.                                                                |
+
+Everything that is missing or ambiguous is shown as a notice above the form.
+
 ## Environment
 
 | Variable        | Default                  | Meaning                                         |

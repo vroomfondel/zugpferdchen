@@ -181,11 +181,25 @@ def test_html_is_escaped(client: TestClient) -> None:
     assert evil not in client.get("/create").text
 
 
-def odt_bytes(header: str, cells: list[str]) -> bytes:
-    """Build a minimal ODT with one paragraph and a one-row table."""
+HEADER = "Nr: T-00 1 Ort: X Dat.: 02.01.2027"
+HEADINGS = ["Pos.", "Menge", "Bezeichnung", "Leistungszeit-raum", "Einheit", "E-Preis", "G-Preis"]
+GOOD = ["1", "2", "Ding", "01.01.2027", "Stück", "3,50 €", "7,00 €"]
+VAT19 = ["USt", "19% USt.", "1,33 €"]
+
+
+def gross(amount: str) -> list[str]:
+    """Build the row with the gross total."""
+    return ["Ges", "Gesamtbetrag", amount]
+
+
+def odt_bytes(header: str, *rows: list[str], headings: list[str] = HEADINGS) -> bytes:
+    """Build a minimal ODT with one paragraph and a table."""
     table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
-    row = "".join(f"<t:table-cell><p>{c}</p></t:table-cell>" for c in cells)
-    content = f'<doc xmlns:t="{table}"><p>{header}</p><t:table><t:table-row>{row}</t:table-row></t:table></doc>'
+    body = "".join(
+        "<t:table-row>" + "".join(f"<t:table-cell><p>{c}</p></t:table-cell>" for c in cells) + "</t:table-row>"
+        for cells in [headings, *rows]
+    )
+    content = f'<doc xmlns:t="{table}"><p>{header}</p><t:table>{body}</t:table></doc>'
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("content.xml", content)
@@ -193,14 +207,130 @@ def odt_bytes(header: str, cells: list[str]) -> bytes:
 
 
 def test_odt(client: TestClient) -> None:
-    data = odt_bytes("Nr: T-00 1 Ort: X Dat.: 02.01.2027", ["1", "2", "Ding", "", "", "3,50 €", "7,00 €"])
+    data = odt_bytes(HEADER, GOOD, ["", "", "", "", "", "", ""], ["Netto", "", "7,00 €"], VAT19, gross("8,33 €"))
     parsed = parse_odt(data)
     assert (parsed.number, parsed.issue_date.isoformat(), parsed.warnings) == ("T-001", "2027-01-02", [])
-    assert parsed.rows[0]["unit_price"] == "3,50"
+    assert parsed.delivery_date is not None and parsed.delivery_date.isoformat() == "2027-01-01"
+    assert parsed.rows[0]["unit_price"] == "3,50" and parsed.rows[0]["vat_rate"] == "19"
     response = client.post("/create", data={"action": "odt"}, files={"odt": ("a.odt", data)})
-    assert response.status_code == 200 and "T-001" in response.text
+    assert response.status_code == 200 and "T-001" in response.text and 'value="2027-01-01"' in response.text
     response = client.post("/create", data={"action": "odt"}, files={"odt": ("a.odt", b"junk")})
     assert response.status_code == 422 and "keine lesbare ODT" in response.text
+
+
+def test_odt_sample(client: TestClient) -> None:
+    response = client.get("/static/beispielrechnung.odt")
+    assert response.status_code == 200 and "/static/beispielrechnung.odt" in client.get("/create").text
+    parsed = parse_odt(response.content)
+    assert parsed.warnings == [] and parsed.delivery_date is not None
+    assert [r["unit"] for r in parsed.rows] == ["H87", "HUR", "LS"]
+
+
+def test_odt_headings() -> None:
+    swapped = [*HEADINGS[:3], "Einheit", "Leistungszeitraum", *HEADINGS[5:]]
+    with pytest.raises(OdtError, match="Spalten im ODT müssen so angeordnet sein: Pos., Menge"):
+        parse_odt(odt_bytes(HEADER, GOOD, VAT19, gross("8,33 €"), headings=swapped))
+    english = ["Pos.", "Amt", "Description", "Period", "Unit", "PPU", "SUM"]
+    parsed = parse_odt(odt_bytes(HEADER, GOOD, VAT19, gross("8,33 €"), headings=english))
+    assert parsed.warnings == ["Spaltenüberschriften im ODT nicht erkannt, bitte alle Positionen prüfen."]
+
+
+def test_odt_compares_totals() -> None:
+    parsed = parse_odt(odt_bytes(HEADER, GOOD, ["Netto", "", "7,01 €"], VAT19, gross("8.34 €")))
+    assert ["Netto im ODT 7,01 €, in der E-Rechnung 7,00 €" in parsed.warnings[0], len(parsed.warnings)] == [True, 2]
+    assert "Gesamtbetrag im ODT 8,34 €, in der E-Rechnung 8,33 €" in parsed.warnings[1]
+    assert "Gesamtbetrag im ODT nicht gefunden" in parse_odt(odt_bytes(HEADER, GOOD, VAT19)).warnings[0]
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        [["USt", "- entfällt, da Auslagen -", ""], gross("7,00 €")],
+        [["USt", "", ""], gross("7,00 €")],
+        [["USt", "", ""], ["USt", "19% USt", "0,00 €"], gross("7,00 €")],
+        [["Netto", "", "7,00 €"], gross("7,00 €")],
+        [gross("7,00 €")],
+    ],
+)
+def test_odt_without_vat(summary: list[list[str]]) -> None:
+    parsed = parse_odt(odt_bytes(HEADER, GOOD, *summary))
+    assert parsed.rows[0]["vat_rate"] == "0"
+    assert len(parsed.warnings) == 1 and "keine USt" in parsed.warnings[0]
+
+
+def test_odt_marked_rates() -> None:
+    rows = [["1 **", *GOOD[1:]], ["2***", *GOOD[1:]]]
+    vat = [["USt", "** 19% USt", "1,33 €"], ["USt", "*** 7% USt", "0,49 €"]]
+    parsed = parse_odt(odt_bytes(HEADER, *rows, *vat, gross("15,82 €")))
+    assert [(r["position"], r["vat_rate"]) for r in parsed.rows] == [("1", "19"), ("2", "7")]
+    assert parsed.warnings == []
+    vat[1][1] = "*** 16% USt"
+    warnings = " ".join(parse_odt(odt_bytes(HEADER, *rows, *vat, gross("16,45 €"))).warnings)
+    assert "Position 2: Steuersatz 16 % wird nicht unterstützt" in warnings and "Gesamtbetrag im ODT 16,45" in warnings
+    warnings = " ".join(parse_odt(odt_bytes(HEADER, GOOD, *vat, gross("8,33 €"))).warnings)
+    assert "Position 1: Steuersatz im ODT nicht eindeutig" in warnings
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [("Stck", "H87"), ("h", "HUR"), ("pausch.", "LS"), ("monatlich; pausch.", "MON"), ("mtl.", "MON"), ("Tag", "DAY")],
+)
+def test_odt_units(text: str, code: str) -> None:
+    parsed = parse_odt(odt_bytes(HEADER, [*GOOD[:4], text, *GOOD[5:]], VAT19, gross("8,33 €")))
+    assert (parsed.rows[0]["unit"], parsed.warnings) == (code, [])
+
+
+def test_odt_unusual_rows() -> None:
+    rows = [
+        ["1", "", "Ohne Menge", "Oktober 2022", "1", "5,00 €", "5,00 €"],
+        ["2", "-1", "Abzug", "", "360/12", "2,00 €", "-2,00 €"],
+        ["3", "", "", "", "", "", ""],
+        ["4", "1", "", "", "", "", ""],
+        ["", "", "Fortsetzung", "", "", "", ""],
+    ]
+    parsed = parse_odt(odt_bytes("Nr:T-1//KORRIGIERTOrt:X Dat.:02.01.2027", *rows, VAT19, gross("3,57 €")))
+    assert parsed.number == "T-1//KORRIGIERT" and parsed.delivery_date is None
+    assert [r["quantity"] for r in parsed.rows] == ["1", "-1"]
+    warnings = "\n".join(parsed.warnings)
+    for expected in (
+        "Zusatz",
+        "Position 1: Menge fehlt im ODT, 1 eingetragen",
+        "„360/12“ unbekannt",
+        "Zeile „Fortsetzung“ nicht übernommen",
+        "Kein einheitliches Leistungsdatum",
+    ):
+        assert expected in warnings
+    assert "Achtung" not in warnings
+
+
+def test_odt_missing_quantity() -> None:
+    parsed = parse_odt(odt_bytes(HEADER, ["1", "", *GOOD[2:]], VAT19, gross("8,33 €")))
+    assert parsed.rows[0]["quantity"] == ""
+    assert parsed.warnings == [
+        "Summen nicht geprüft, weil eine Menge oder ein Einzelpreis fehlt.",
+        "Position 1: Menge fehlt im ODT, bitte eintragen.",
+    ]
+
+
+@pytest.mark.parametrize("price", ["", "€"])
+def test_odt_missing_price(price: str) -> None:
+    parsed = parse_odt(odt_bytes(HEADER, [*GOOD[:5], price, "7,00 EUR"], VAT19, gross("8,33 EUR")))
+    assert parsed.rows[0]["unit_price"] == ""
+    assert "Position 1: Einzelpreis fehlt im ODT, bitte eintragen." in parsed.warnings
+
+
+def test_odt_two_rates_without_markers() -> None:
+    vat7 = ["USt", "7% USt", "0,49 €"]
+    parsed = parse_odt(odt_bytes(HEADER, GOOD, VAT19, vat7, gross("8,33 €")))
+    assert parsed.rows[0]["vat_rate"] == "19" and "nicht eindeutig" in parsed.warnings[0]
+
+
+def test_odt_row_without_number() -> None:
+    net = ["", "", "", "", "", "Netto", "14,01 €"]
+    parsed = parse_odt(odt_bytes(HEADER, GOOD, ["", *GOOD[1:]], net, VAT19, gross("16,66 €")))
+    assert [r["position"] for r in parsed.rows] == ["1", "2"]
+    assert len(parsed.warnings) == 2 and "Netto im ODT 14,01" in parsed.warnings[0]
+    assert parsed.warnings[1] == "Position ohne Nummer im ODT als Position 2 übernommen."
 
 
 @pytest.mark.parametrize("data", [b"junk", odt_bytes("nichts", ["1"]), odt_bytes("Nr:1 Ort Dat.:99.99.2027", [])])

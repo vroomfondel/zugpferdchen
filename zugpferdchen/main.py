@@ -420,8 +420,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 parsed = await run_in_threadpool(parse_odt, odt)
             except OdtError as exc:
                 return create_page(request, values, rows, 422, errors=[str(exc)])
-            values |= {"number": parsed.number, "issue_date": parsed.issue_date.isoformat(), "delivery_date": ""}
-            notices = [f"{len(parsed.rows)} Positionen aus dem ODT übernommen (Steuersatz 19 % – bitte prüfen)."]
+            delivery = parsed.delivery_date.isoformat() if parsed.delivery_date else ""
+            values |= {"number": parsed.number, "issue_date": parsed.issue_date.isoformat(), "delivery_date": delivery}
+            rates = " / ".join(sorted({f"{row['vat_rate']} %" for row in parsed.rows}))
+            notices = [f"{len(parsed.rows)} Positionen aus dem ODT übernommen (Steuersatz {rates}, bitte prüfen)."]
             return create_page(request, values, parsed.rows, notices=notices + parsed.warnings)
 
         notices, errors = save_profiles(values)

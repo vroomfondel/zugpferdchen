@@ -144,7 +144,9 @@ class LineInput(TypedDict):
     position: NotRequired[Annotated[str, Field(description="Defaults to the line index")]]
     description: str
     quantity: Annotated[Number, Field(description="Negative for a discount line; at most 4 decimals")]
-    unit: NotRequired[Annotated[str, Field(description="H87 piece (default), HUR hour, DAY day, LS flat, C62 unit")]]
+    unit: NotRequired[
+        Annotated[str, Field(description="H87 piece (default), HUR hour, DAY day, MON month, LS flat, C62 unit")]
+    ]
     unit_price: Annotated[Number, Field(description="Net price per unit in EUR, not negative")]
     vat_rate: Annotated[Number, Field(description="19, 7 or 0 (percent)")]
 

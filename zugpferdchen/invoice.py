@@ -21,7 +21,7 @@ type JsonValue = str | int | float | bool | None | list[JsonValue] | dict[str, J
 CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
 BUSINESS_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 CENT = Decimal("0.01")
-UNITS = {"H87": "Stück", "HUR": "Stunde", "DAY": "Tag", "LS": "pauschal", "C62": "Einheit"}
+UNITS = {"H87": "Stück", "HUR": "Stunde", "DAY": "Tag", "MON": "Monat", "LS": "pauschal", "C62": "Einheit"}
 VAT_RATES = (Decimal(19), Decimal(7), Decimal(0))
 # EAS code list: electronic address scheme "VAT number" per country
 VAT_EAS = {
