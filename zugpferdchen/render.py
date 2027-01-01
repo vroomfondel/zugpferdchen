@@ -16,7 +16,9 @@ STYLESHEETS = {"cii": "cii-xr", "ubl-invoice": "ubl-invoice-xr", "ubl-creditnote
 MAX_XML = 5 * 1024 * 1024
 # the viewer needs scripts for its tabs; show every section instead
 EXTRA_CSS = (
-    "<style>.menue,.noscript,.btnDownload,#uebersichtDownload{display:none}.divShow,.divHide{display:block}</style>"
+    "<style>.menue,.noscript,.btnDownload,#uebersichtDownload{display:none}.divShow,.divHide{display:block}"
+    # the viewer's overflow-wrap:anywhere collapses the narrow cells of the billing periods to one character
+    ".borderSpacing .boxdaten.wert:is(.BT-73,.BT-74,.BT-134,.BT-135){overflow-wrap:normal}</style>"
 )
 
 

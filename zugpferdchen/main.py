@@ -458,7 +458,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             totals=core.compute_totals(invoice.lines),
             created=created,
             filename=slugify(invoice.number),
-            notices=notices,
+            notices=notices + invoice.hints(),
             errors=errors,
         )
 

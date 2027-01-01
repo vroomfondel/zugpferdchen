@@ -64,6 +64,7 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
    and do not hand out the file as correct.
 5. If `created` is true, decode `pdf_base64` with a program and save it under `filename`. A large result may have
    been saved to a file by your client; decode from that file. Nothing is kept on the server.
+   Pass on any hint in `message`, for example a VAT ID that does not match the country.
 6. If `created` is false, fix the data according to `check.errors` and call again.
 
 ## Limits

@@ -63,6 +63,7 @@ VAT_EAS = {
 }
 # prefixes of VAT IDs with a known check digit; Greece uses EL, Northern Ireland XI
 EU_VAT_PREFIXES = {code.upper() for code in vat.MEMBER_STATES} - {"GR"} | {"EL", "XI"}
+VAT_PREFIXES = VAT_EAS.keys() - {"GR"} | EU_VAT_PREFIXES
 XML_ILLEGAL = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
@@ -79,7 +80,7 @@ def clean(value: JsonValue) -> str:
 
 
 def vat_id_valid(vat_id: str) -> bool:
-    """Check a VAT ID: format and check digit for the EU, only the country prefix for other countries.
+    """Check a VAT ID: format and check digit for the EU, only a known country prefix for other countries.
 
     Args:
         vat_id: VAT ID in upper case without spaces.
@@ -89,7 +90,8 @@ def vat_id_valid(vat_id: str) -> bool:
     """
     if not re.fullmatch(r"[A-Z]{2}[A-Z0-9+*]{2,}", vat_id):
         return False
-    return vat_id[:2] not in EU_VAT_PREFIXES or vat.is_valid(vat_id)
+    prefix = vat_id[:2]
+    return prefix in VAT_PREFIXES and (prefix not in EU_VAT_PREFIXES or vat.is_valid(vat_id))
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,21 @@ class Party:
         """
         return asdict(self)
 
+    def hints(self, who: str) -> list[str]:
+        """Find data that is allowed but may be a mistake.
+
+        Args:
+            who: Role label that starts every message.
+
+        Returns:
+            German hints; empty if nothing stands out.
+        """
+        # Northern Ireland uses XI for goods, the address is in GB
+        expected = {"GR": ("EL",), "GB": ("GB", "XI")}.get(self.country, (self.country,))
+        if self.vat_id.startswith(expected):
+            return []
+        return [f"{who}: USt-IdNr. {self.vat_id} passt nicht zum Land {self.country}, bitte prüfen."]
+
     def errors(self, who: str) -> list[str]:
         """Validate the party data.
 
@@ -158,7 +175,7 @@ class Party:
         elif self.country not in VAT_EAS:
             errors.append(f"{who}: Land {self.country} wird nicht unterstützt.")
         if self.vat_id and not vat_id_valid(self.vat_id):
-            errors.append(f"{who}: USt-IdNr. {self.vat_id} ist ungültig (Format oder Prüfziffer).")
+            errors.append(f"{who}: USt-IdNr. {self.vat_id} ist ungültig (Länderkürzel, Format oder Prüfziffer).")
         if self.email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", self.email):
             errors.append(f"{who}: E-Mail-Adresse ist ungültig.")
         return errors
@@ -332,6 +349,10 @@ class Invoice:
     payment_terms: str = ""
     note: str = ""
     currency: str = "EUR"
+
+    def hints(self) -> list[str]:
+        """Return German hints on party data that is allowed but may be a mistake."""
+        return self.seller.hints("Rechnungssteller") + self.buyer.hints("Kunde")
 
 
 class InvoiceError(ValueError):

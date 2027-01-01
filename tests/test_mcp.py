@@ -237,7 +237,7 @@ def test_create_pdf(client: TestClient) -> None:
     }
     arguments: dict[str, JsonValue] = {"invoice": invoice, "pdf_base64": base64.b64encode(buffer.getvalue()).decode()}
     created = structured(client, "create_invoice", arguments)
-    assert created["created"] is True
+    assert created["created"] is True and created["message"] == "E-Rechnung erzeugt."
     assert (created["filename"], created["net"], created["tax"], created["gross"]) == (
         "r-1.pdf",
         "112.50",

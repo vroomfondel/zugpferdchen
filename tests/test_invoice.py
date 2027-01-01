@@ -69,16 +69,31 @@ def test_no_negative_zero() -> None:
 
 
 @pytest.mark.parametrize(
-    "vat_id", ["DE123456788", "de 123.456.788", "ATU12345675", "EL094259216", "CHE-107.787.577 MWST"]
+    "vat_id", ["DE123456788", "de 123.456.788", "ATU12345675", "EL094259216", "CHE-107.787.577 MWST", "IT00743110157"]
 )
 def test_vat_id_accepted(vat_id: str) -> None:
     assert core.make_invoice(form_values(buyer_vat_id=vat_id), ROWS).buyer.vat_id.isalnum()
 
 
-@pytest.mark.parametrize("vat_id", ["DE1", "ABC", "DE123456789", "123456788", "ATU12345670"])
+@pytest.mark.parametrize("vat_id", ["DE1", "ABC", "HALLO", "XX12345", "DE123456789", "123456788", "ATU12345670"])
 def test_vat_id_rejected(vat_id: str) -> None:
     with pytest.raises(core.InvoiceError, match="Kunde: USt-IdNr"):
         core.make_invoice(form_values(buyer_vat_id=vat_id), ROWS)
+
+
+@pytest.mark.parametrize(
+    ("country", "vat_id", "hint"),
+    [
+        ("DE", "DE123456788", False),
+        ("FR", "DE123456788", True),
+        ("GR", "EL094259216", False),
+        ("GB", "XI980780684", False),
+        ("CH", "CHE107787577MWST", False),
+    ],
+)
+def test_vat_id_country_hint(country: str, vat_id: str, hint: bool) -> None:
+    built = core.make_invoice(form_values(buyer_country=country, buyer_vat_id=vat_id), ROWS)
+    assert bool(built.hints()) is hint
 
 
 def test_xml_content() -> None:

@@ -322,7 +322,7 @@ def _build_server(settings: Settings, limited: Limiter) -> MCPServer[None]:
         totals = core.compute_totals(parsed.lines)
         return {
             "created": created.ok,
-            "message": "E-Rechnung erzeugt."
+            "message": " ".join(["E-Rechnung erzeugt.", *parsed.hints()])
             if created.ok
             else "Die E-Rechnung hat die Prüfung nicht bestanden und wurde nicht erzeugt.",
             "filename": f"{slugify(parsed.number)}.pdf",
