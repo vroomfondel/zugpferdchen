@@ -56,9 +56,9 @@ The app has **no authentication of its own**. Never expose it without a reverse 
 
 ## Limits
 
-- Creates invoices only (type 380) in EUR with the tax rates 19 %, 7 % and 0 %.
-- Not supported: small businesses (§19 UStG), tax exemption, reverse charge, intra-community supply, allowances and
-  charges, credit notes as a type of their own.
+- Creates invoices only (type 380) in EUR with the tax rates 19 %, 7 % and 0 %. Lines with 0 % need a reason, such as
+  a VAT group, reverse charge, goods for EU companies or § 19 UStG.
+- Not supported: exports to non-EU countries, allowances and charges, credit notes as a type of their own.
 - Amounts are not compared with the visible PDF.
 
 The HTTP API, the MCP endpoint at `/mcp` and all limits are documented in the
@@ -72,3 +72,7 @@ legal advice. Check your invoices yourself before you send them.
 ## License
 
 MIT, see [LICENSE.md](https://github.com/vroomfondel/zugpferdchen/blob/main/LICENSE.md).
+
+## ⚠️ Note
+
+This is a development/experimental project. For production use, review security settings, customize configurations, and test thoroughly in your environment. Provided "as is" without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors or copyright holders be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the software or the use or other dealings in the software. Use at your own risk.
