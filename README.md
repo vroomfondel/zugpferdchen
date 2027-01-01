@@ -22,7 +22,7 @@ job. Writing requests from foreign sites (`Origin`, `Sec-Fetch-Site`) are reject
 
 | Part              | Path            | What it is                                                                 |
 |-------------------|-----------------|----------------------------------------------------------------------------|
-| **Web app**       | `zugpferdchen/` | FastAPI app (`zugpferdchen.main:app`), templates, static files, skill.     |
+| **Web app**       | `zugpferdchen/` | FastAPI app (`zugpferdchen.asgi:app`), templates, static files, skill.     |
 | **Web image**     | `Dockerfile`    | `ghcr.io/vroomfondel/zugpferdchen/web`, build context is the repo root.    |
 | **KoSIT image**   | `kosit/`        | `ghcr.io/vroomfondel/zugpferdchen/kosit`, the KoSIT validator as a daemon. |
 | **Examples**      | `examples/k8s/` | Kubernetes manifests; `compose.yaml` in the root is for Docker Compose.    |
@@ -64,6 +64,7 @@ The app has no authentication of its own, so never expose it without a reverse p
 | `MAX_UPLOAD_MB` | `25`                     | Maximum upload size                             |
 | `GS_TIMEOUT`    | `120`                    | Maximum ghostscript run time in seconds         |
 | `VIZ_DIR`       | `/app/visualization`     | `xsl` directory of `xrechnung-visualization`    |
+| `LOGURU_LEVEL`  | `INFO`                   | Log level                                       |
 
 The web image listens on port 8080 with `GET /healthz` and runs as UID/GID 1000 on a read-only root file system; only
 `/tmp` and `DATA_DIR` have to be writable. Created invoices are not stored.
@@ -84,7 +85,7 @@ make tests          # pytest
 make commit-checks  # all pre-commit hooks, including gitleaks (needs a git repo)
 
 # readable view, locally and in its test: VIZ_DIR=<unpacked xrechnung-visualization>/xsl
-DATA_DIR=/tmp/zw-data KOSIT_URL=http://127.0.0.1:8082/ .venv/bin/uvicorn zugpferdchen.main:app --port 8080
+DATA_DIR=/tmp/zw-data KOSIT_URL=http://127.0.0.1:8082/ .venv/bin/uvicorn zugpferdchen.asgi:app --port 8080
 ```
 
 The version lives in `zugpferdchen/__init__.py`. `pyproject.toml` carries dependency floors; `requirements.txt` pins

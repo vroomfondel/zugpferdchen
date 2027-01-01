@@ -9,8 +9,6 @@ RUN python -m zipfile -e /tmp/viz.zip /viz
 
 FROM docker.io/library/python:3.14-slim-trixie
 
-ARG BUILDTIME=unknown
-
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ghostscript tini \
  && rm -rf /var/lib/apt/lists/*
@@ -28,13 +26,15 @@ RUN pip install --no-cache-dir --no-deps /src \
  && mkdir /data && chown 1000:1000 /data
 COPY --from=visualization /viz/xsl visualization
 
+# Changes with every build, so it comes after the cached layers.
+ARG BUILDTIME=unknown
 LABEL org.opencontainers.image.title="zugpferdchen/web" \
       org.opencontainers.image.source="https://github.com/vroomfondel/zugpferdchen" \
       org.opencontainers.image.created="${BUILDTIME}"
 
-ENV DATA_DIR=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV DATA_DIR=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BUILDTIME=${BUILDTIME}
 USER 1000:1000
 EXPOSE 8080
 # tini as PID 1 reaps orphans of ghostscript and forwards signals
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["uvicorn", "zugpferdchen.main:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "zugpferdchen.asgi:app", "--host", "0.0.0.0", "--port", "8080"]

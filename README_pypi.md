@@ -21,7 +21,7 @@ The app needs a running KoSIT validator. There is a container image for it:
 
 ```bash
 docker run -d --name kosit --read-only --tmpfs /tmp -p 127.0.0.1:8082:8080 ghcr.io/vroomfondel/zugpferdchen/kosit
-DATA_DIR=./data KOSIT_URL=http://127.0.0.1:8082/ uvicorn zugpferdchen.main:app --port 8080
+DATA_DIR=./data KOSIT_URL=http://127.0.0.1:8082/ uvicorn zugpferdchen.asgi:app --port 8080
 ```
 
 Then open `http://127.0.0.1:8080`, or use the API:
@@ -48,6 +48,7 @@ contains ghostscript and the stylesheets. The repo has examples for
 | `MAX_UPLOAD_MB` | `25`                     | Maximum upload size                             |
 | `GS_TIMEOUT`    | `120`                    | Maximum ghostscript run time in seconds         |
 | `VIZ_DIR`       | `/app/visualization`     | `xsl` directory of `xrechnung-visualization`    |
+| `LOGURU_LEVEL`  | `INFO`                   | Log level                                       |
 
 ## Security
 

@@ -41,6 +41,8 @@ dependencies = [
     "saxonche>=13.1",             # XSLT 3.0 for the readable invoice view
     "mcp[skills]>=2.4.1",         # MCP endpoint; 2.4 adds the Skills extension (SEP-2640)
     "pydantic>=2.14",             # schemas of the MCP tools
+    "loguru>=0.8",
+    "tabulate>=0.10",             # startup banner
 ]
 
 [project.optional-dependencies]
@@ -50,6 +52,7 @@ dev = [
     "pytest>=9.2.0",
     "httpx>=0.29",                  # fastapi TestClient
     "lxml-stubs",
+    "types-tabulate",
     "pre-commit",
     "hatch",                        # make pypibuild / pypipush
     "PyGithub>=2.11",               # repo_scripts/update_badge.py
