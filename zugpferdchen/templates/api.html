@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}API{% endblock %}
+{% block content %}
+<h1>API</h1>
+<section class="card">
+  <p><code>POST /api/validate</code> nimmt eine XML- oder ZUGFeRD-PDF-Datei entgegen, als Multipart-Feld <code>file</code>
+     oder als Rohdaten mit <code>Content-Type: application/xml</code>, <code>application/pdf</code> bzw.
+     <code>message/rfc822</code> (.eml). Zusammen max. {{ max_mb }} MB.</p>
+  <h3>Multipart</h3>
+  <pre>curl -u USER:PASS -F file=@rechnung.pdf {{ base }}/api/validate</pre>
+  <h3>Mehrere Dateien oder eine E-Mail</h3>
+  <pre>curl -u USER:PASS -F file=@rechnung.xml -F file=@sichtkopie.pdf {{ base }}/api/validate
+curl -u USER:PASS -F file=@rechnung.eml {{ base }}/api/validate</pre>
+  <h3>Rohdaten</h3>
+  <pre>curl -u USER:PASS -H 'Content-Type: application/xml' \
+     --data-binary @rechnung.xml {{ base }}/api/validate</pre>
+  <h3>KoSIT-Prüfbericht (XML bzw. HTML)</h3>
+  <pre>curl -u USER:PASS -F file=@rechnung.xml -o bericht.xml "{{ base }}/api/validate?format=report"
+curl -u USER:PASS -F file=@rechnung.xml -o bericht.html "{{ base }}/api/validate?format=html"</pre>
+  <h3>Antwort</h3>
+  <pre>{
+  "valid": false,
+  "recommendation": "reject",
+  "scenario": "…",
+  "errors": [{"code": "BR-DE-15", "text": "…", "location": "…"}],
+  "warnings": [],
+  "source": "xml",
+  "status": "valid",
+  "customization": "urn:cen.eu:…",
+  "outdated": null
+}</pre>
+  <p>Diese Form gilt für genau eine XML- oder PDF-Datei. Bei mehreren Dateien oder einer E-Mail:
+     <code>{"results": [{"file": "…", "message": "…", "mail": {"subject", "from", "date"}, …Felder wie oben}]}</code>
+     (<code>mail</code> nur bei Anhängen aus einer E-Mail).</p>
+  <p><code>status</code>: <code>valid</code>, <code>outdated</code> (formal gültig nach einer überholten XRechnung-Version),
+     <code>unsupported</code> (überholte Version ohne Prüfregeln), <code>invalid</code>, <code>copy</code>
+     (PDF ohne XML neben einer Rechnung), <code>skipped</code>, <code>error</code>.</p>
+  <p>Auch eine ungültige Rechnung liefert HTTP 200 (<code>valid: false</code>). Fehlercodes: 400 keine Datei,
+     413 zu groß, 415 falscher Content-Type, 422 PDF ohne XML, unlesbar oder XML mit DOCTYPE, 502 Validator nicht erreichbar.</p>
+</section>
+{% endblock %}

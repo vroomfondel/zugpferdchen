@@ -1,0 +1,16 @@
+[extend]
+  useDefault = true
+
+# Untracked local files (see .gitignore) that `gitleaks --no-git` would flag.
+[allowlist]
+  paths = [
+    '''\.local$''',
+    '''\.local\.[^/]+$''',
+    '''(^|/)\.venv/''',
+    '''(^|/)\.mypy_cache/'''
+  ]
+  # The documented curl examples use this literal placeholder.
+  regexTarget = "line"
+  regexes = [
+    '''curl -u USER:PASS '''
+  ]

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+<h1>Profile</h1>
+{% for kind, items in listing.items() %}
+<section class="card">
+  <h2>{{ kinds[kind][0] }}</h2>
+  {% if items %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Ort</th><th>USt-IdNr.</th><th></th></tr></thead>
+    <tbody>
+    {% for slug, p in items.items() %}
+    <tr>
+      <td>{{ p.name }}</td><td>{{ p.zip }} {{ p.city }}</td><td>{{ p.vat_id }}</td>
+      <td class="row-actions">
+        <a href="/profiles/{{ kind }}/edit/{{ slug }}">Bearbeiten</a>
+        <form method="post" action="/profiles/{{ kind }}/delete/{{ slug }}" data-confirm="Profil „{{ p.name }}“ löschen?">
+          <button class="secondary">Löschen</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="hint">Noch keine Profile.</p>{% endif %}
+  <p><a class="button secondary" href="/profiles/{{ kind }}/new">Neu anlegen</a></p>
+</section>
+{% endfor %}
+{% endblock %}

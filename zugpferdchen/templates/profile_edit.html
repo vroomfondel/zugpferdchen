@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Profil{% endblock %}
+{% block content %}
+<h1>{{ kinds[kind][0] }}: {{ "Profil bearbeiten" if slug else "neues Profil" }}</h1>
+<form method="post" action="/profiles/{{ kind }}/save" class="card">
+  <input type="hidden" name="slug" value="{{ slug }}">
+  <div class="grid">
+    {% for name, label, required in fields[kind] %}
+    <label>{{ label }}{% if required %} *{% endif %}
+      <input name="{{ name }}" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}>
+    </label>
+    {% endfor %}
+  </div>
+  <p class="actions"><button>Speichern</button> <a href="/profiles">Abbrechen</a></p>
+</form>
+{% endblock %}

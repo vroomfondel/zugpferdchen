@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Erstellen{% endblock %}
+
+{% macro input(name, label, required=false, type="text") %}
+<label>{{ label }}{% if required %} *{% endif %}
+  <input type="{{ type }}" name="{{ name }}" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}>
+</label>
+{% endmacro %}
+
+{% macro party(kind, legend) %}
+{% set prefix = kinds[kind][1] %}
+<fieldset class="card" data-party="{{ prefix }}" data-kind="{{ kind }}">
+  <legend>{{ legend }}</legend>
+  <label>Gespeichertes Profil
+    <select name="{{ prefix }}profile" data-profile-select>
+      <option value="">– neu eingeben –</option>
+      {% for slug, p in profiles[kind].items() %}
+      <option value="{{ slug }}"{% if values.get(prefix ~ "profile") == slug %} selected{% endif %}>{{ p.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="grid">
+    {% for name, label, required in fields[kind] %}{{ input(prefix ~ name, label, required) }}{% endfor %}
+  </div>
+  <label class="check"><input type="checkbox" name="{{ prefix }}save" value="1"> als Profil speichern (bzw. gewähltes Profil aktualisieren)</label>
+</fieldset>
+{% endmacro %}
+
+{% block content %}
+<h1>E-Rechnung erstellen</h1>
+{% if check %}<section class="card"><h2>Prüfergebnis</h2>{{ m.report(check) }}</section>{% endif %}
+<form method="post" action="/create" enctype="multipart/form-data">
+  <button name="action" value="create" class="default-submit" tabindex="-1" aria-hidden="true"></button>
+  <fieldset class="card">
+    <legend>Dateien</legend>
+    <label>Sichtbare Rechnung als PDF (digital oder Scan, max. {{ max_mb }} MB) *
+      <input type="file" name="pdf" accept=".pdf,application/pdf">
+    </label>
+    {% if errors %}<p class="hint">Dateien müssen nach einem Fehler erneut ausgewählt werden.</p>{% endif %}
+    <details>
+      <summary>Optional: Nummer, Datum und Positionen aus einem ODT übernehmen</summary>
+      <label>ODT-Rechnung <input type="file" name="odt" accept=".odt"></label>
+      <button name="action" value="odt" class="secondary" formnovalidate>Aus ODT übernehmen</button>
+    </details>
+  </fieldset>
+
+  {{ party("sellers", "Rechnungssteller (Verkäufer)") }}
+  {{ party("customers", "Kunde (Käufer)") }}
+  <p class="actions"><button name="action" value="save" class="secondary" formnovalidate>Nur angehakte Profile speichern</button></p>
+
+  <fieldset class="card">
+    <legend>Rechnung</legend>
+    <div class="grid">
+      {{ input("number", "Rechnungsnummer", true) }}
+      {{ input("issue_date", "Rechnungsdatum", true, "date") }}
+      {{ input("delivery_date", "Liefer-/Leistungsdatum (leer = Rechnungsdatum)", false, "date") }}
+      {{ input("due_date", "Fällig am", false, "date") }}
+      <label>Währung <input value="EUR" disabled></label>
+    </div>
+    <label>Zahlungsbedingungen (leer = Standard des Rechnungsstellers)
+      <input name="payment_terms" value="{{ values.get('payment_terms', '') }}">
+    </label>
+    <label>Bemerkung <textarea name="note" rows="2">{{ values.get('note', '') }}</textarea></label>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Positionen</legend>
+    <div class="scroll">
+    <table class="lines">
+      <thead><tr><th>Pos.</th><th>Bezeichnung</th><th>Menge</th><th>Einheit</th><th>Einzelpreis netto</th><th>USt</th><th class="num">Netto</th><th></th></tr></thead>
+      <tbody id="lines">
+      {% for row in rows %}
+        <tr>
+          <td><input name="line_position" value="{{ row.position }}" class="pos" aria-label="Position"></td>
+          <td><input name="line_description" value="{{ row.description }}" class="desc" aria-label="Bezeichnung"></td>
+          <td><input name="line_quantity" value="{{ row.quantity }}" class="qty" inputmode="decimal" aria-label="Menge"></td>
+          <td><select name="line_unit" aria-label="Einheit">{% for code, label in units.items() %}<option value="{{ code }}"{% if row.unit == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+          <td><input name="line_unit_price" value="{{ row.unit_price }}" class="price" inputmode="decimal" aria-label="Einzelpreis netto"></td>
+          <td><select name="line_vat_rate" aria-label="Steuersatz">{% for rate in rates %}<option value="{{ rate }}"{% if row.vat_rate == rate %} selected{% endif %}>{{ rate }} %</option>{% endfor %}</select></td>
+          <td class="num" data-net></td>
+          <td><button type="button" class="secondary" data-remove title="Position entfernen">✕</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <button type="button" class="secondary" id="add-line">+ Position</button>
+    <dl id="totals" aria-live="polite"></dl>
+  </fieldset>
+
+  <p class="actions"><button name="action" value="create">E-Rechnung erzeugen</button></p>
+</form>
+<script type="application/json" id="profile-data">{{ profiles|tojson }}</script>
+{% endblock %}

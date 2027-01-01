@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Fertig{% endblock %}
+{% block content %}
+<h1>E-Rechnung {{ invoice.number }} erzeugt</h1>
+<section class="card">
+  <div class="verdict good"><span>✔ gültig</span><small>vor und nach dem Einbetten geprüft</small></div>
+  <p class="actions">
+    <a class="button" download="{{ filename }}_erechnung.pdf" href="{{ data_url(created.pdf, 'application/pdf') }}">PDF (ZUGFeRD) herunterladen</a>
+    <a class="button secondary" download="{{ filename }}.xml" href="{{ data_url(created.xml, 'application/xml') }}">XML herunterladen</a>
+  </p>
+  <p class="hint">Die Rechnung wird nicht auf dem Server gespeichert – jetzt herunterladen.</p>
+  <dl class="summary">
+    <dt>Rechnungssteller</dt><dd>{{ invoice.seller.name }}</dd>
+    <dt>Kunde</dt><dd>{{ invoice.buyer.name }}</dd>
+    <dt>Netto</dt><dd>{{ totals.net }} EUR</dd>
+    {% for g in totals.groups %}<dt>USt {{ g.rate }} % auf {{ g.basis }}</dt><dd>{{ g.tax }} EUR</dd>{% endfor %}
+    <dt><strong>Brutto</strong></dt><dd><strong>{{ totals.gross }} EUR</strong></dd>
+  </dl>
+  <p class="hint">Bitte Beträge mit dem sichtbaren PDF vergleichen; sie werden nicht automatisch abgeglichen.</p>
+</section>
+<section class="card">
+  <h2>Prüfung der eingebetteten XML</h2>
+  {{ m.report(created.embedded_check, xml=created.xml) }}
+</section>
+<p><a href="/create">Weitere Rechnung erstellen</a></p>
+{% endblock %}

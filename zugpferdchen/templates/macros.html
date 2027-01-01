@@ -1,0 +1,58 @@
+{% macro messages(title, items, css) %}
+{% if items %}
+<h3>{{ title }} ({{ items|length }})</h3>
+<table class="messages {{ css }}">
+  <thead><tr><th>Code</th><th>Meldung</th></tr></thead>
+  <tbody>
+  {% for m in items %}
+    <tr><td><code>{{ m.code }}</code></td><td>{{ m.text }}{% if m.location %}<small>{{ m.location }}</small>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endmacro %}
+
+{% macro view_button(xml) %}
+{% if xml and xml|length <= view_limit %}
+<form method="post" action="/view" target="_blank" class="view">
+  <input type="hidden" name="xml" value="{{ xml|b64 }}">
+  <button class="secondary">Rechnung lesbar anzeigen</button>
+</form>
+{% endif %}
+{% endmacro %}
+
+{% macro report(result, outdated=none, xml=none, status="") %}
+{% if status == "unsupported" %}
+<div class="verdict warn"><span>⚠ veraltet, nicht prüfbar</span><small>für {{ outdated.declared }} liegen keine Prüfregeln vor</small></div>
+{% elif outdated and result.valid %}
+<div class="verdict warn"><span>⚠ veraltet</span><small>formal gültig nach den Regeln von {{ outdated.declared }}, diese Version ist aber überholt</small></div>
+{% else %}
+<div class="verdict {{ 'good' if result.valid else 'bad' }}">
+  <span>{{ "✔ gültig" if result.valid else "✘ ungültig" }}</span>
+  <small>Empfehlung: {{ "annehmen (accept)" if result.recommendation == "accept" else "zurückweisen (reject)" }}</small>
+</div>
+{% endif %}
+{% if outdated %}
+<div class="box warn">{{ outdated.note }}
+  {% if result.valid %}Empfehlung des Validators nach den alten Regeln: {{ "annehmen" if result.recommendation == "accept" else "zurückweisen" }}.{% endif %}
+</div>
+{% endif %}
+<p>Szenario: <strong>{{ result.scenario or "kein passendes Szenario" }}</strong></p>
+{{ messages("Fehler", result.errors, "errors") }}
+{{ messages("Warnungen", result.warnings, "warnings") }}
+<div class="actions">
+  {{ view_button(xml) }}
+  {% if result.report %}
+  <a class="button secondary" download="pruefbericht.xml" href="{{ data_url(result.report, 'application/xml') }}">Prüfbericht (XML) herunterladen</a>
+  {% endif %}
+  {% if result.html %}
+  <a class="button secondary" download="pruefbericht.html" href="{{ data_url(result.html.encode(), 'text/html') }}">HTML-Bericht herunterladen</a>
+  {% endif %}
+</div>
+{% if result.html %}
+<details>
+  <summary>HTML-Bericht anzeigen</summary>
+  <iframe sandbox title="KoSIT-Prüfbericht" srcdoc="{{ result.html }}"></iframe>
+</details>
+{% endif %}
+{% endmacro %}

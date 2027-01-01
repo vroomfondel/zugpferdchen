@@ -1,0 +1,106 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zugpferdchen"
+dynamic = ["version"]
+description = "zugpferdchen: web UI and HTTP API that validates and creates ZUGFeRD and XRechnung e-invoices"
+requires-python = ">=3.14"
+readme = "README.md"
+authors = [
+  { name="Henning Thieß", email="ht@xomox.cc" },
+]
+license = "MIT"
+license-files = ["LICENSE.md"]
+keywords = ["zugferd", "factur-x", "xrechnung", "e-invoice", "e-rechnung"]
+
+# https://pypi.org/classifiers/
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial :: Accounting",
+    "Operating System :: POSIX :: Linux",
+    "Framework :: FastAPI",
+    "Typing :: Typed",
+]
+
+# Floors only. The container image pins exact versions through requirements.txt
+# (used as a pip constraints file in the Dockerfile).
+dependencies = [
+    "fastapi>=0.170",
+    "uvicorn>=0.58",
+    "Jinja2>=3.1",
+    "python-multipart>=0.0.37",   # form and file uploads in fastapi
+    "drafthorse>=2025.2",         # builds the CII invoice XML
+    "factur-x>=7.10",             # embeds the XML into the PDF/A-3
+    "pypdf>=7.4",
+    "lxml>=6.2",
+    "saxonche>=13.1",             # XSLT 3.0 for the readable invoice view
+    "mcp[skills]>=2.4.1",         # MCP endpoint; 2.4 adds the Skills extension (SEP-2640)
+    "pydantic>=2.14",             # schemas of the MCP tools
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.17.3",                 # lint + format (import sort, style)
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "httpx>=0.29",                  # fastapi TestClient
+    "lxml-stubs",
+    "pre-commit",
+    "hatch",                        # make pypibuild / pypipush
+    "PyGithub>=2.11",               # repo_scripts/update_badge.py
+]
+
+[project.urls]
+Homepage = "https://github.com/vroomfondel/zugpferdchen"
+Repository = "https://github.com/vroomfondel/zugpferdchen"
+Issues = "https://github.com/vroomfondel/zugpferdchen/issues"
+
+# Version is read from zugpferdchen/__init__.py (__version__).
+[tool.hatch.version]
+path = "zugpferdchen/__init__.py"
+
+# File selection for ALL build targets, not just the wheel. A `packages` key under
+# [tool.hatch.build.targets.wheel] scopes the wheel alone and leaves the sdist on
+# hatchling's default, which ships the whole project root minus .gitignore.
+[tool.hatch.build]
+packages = ["zugpferdchen"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# D: Google docstrings everywhere. ANN401: no typing.Any in signatures.
+select = ["E", "F", "I", "UP", "B", "W", "D", "ANN401"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Test functions are named after what they check and carry no docstring.
+"tests/*" = ["D103"]
+# Shared with the sister repos and kept byte-identical to their copy.
+"repo_scripts/check_dist_secrets.py" = ["D103"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+disallow_any_explicit = true
+warn_unreachable = true
+exclude = '^(\.venv|venv|build|dist)/'
+
+[[tool.mypy.overrides]]
+# These ship neither stubs nor a py.typed marker.
+module = ["drafthorse.*", "facturx", "facturx.*", "saxonche"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Shared with the sister repos and kept byte-identical to their copy.
+module = ["check_dist_secrets"]
+disallow_any_explicit = false

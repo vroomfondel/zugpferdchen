@@ -1,0 +1,36 @@
+/CLAUDE.md
+
+*.local
+*.local.*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual Environment
+.venv/
+
+# IDE
+.idea/
+
+# Local container registry login
+docker-config/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets: never commit
+*.pem
+*.key
+.env
+.env.*
+!.env.example

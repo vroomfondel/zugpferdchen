@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Prüfen{% endblock %}
+{% block content %}
+<h1>E-Rechnung prüfen</h1>
+<form method="post" action="/" enctype="multipart/form-data" class="card">
+  <label>XML (XRechnung, CII, UBL), PDF (ZUGFeRD / Factur-X) oder E-Mail (.eml); mehrere möglich, höchstens {{ max_files }} Dateien, zusammen max. {{ max_mb }} MB
+    <input type="file" name="file" multiple accept=".xml,.pdf,.eml,application/xml,text/xml,application/pdf,message/rfc822" required>
+  </label>
+  <button>Prüfen</button>
+</form>
+{% set mails = [] %}
+{% for r in reports or [] %}
+{% if r.mail and r.mail not in mails %}
+{% set _ = mails.append(r.mail) %}
+<section class="card">
+  <h2>E-Mail</h2>
+  <dl class="mail">
+    <dt>Betreff</dt><dd>{{ r.mail.subject or "–" }}</dd>
+    <dt>Absender</dt><dd>{{ r.mail.sender or "–" }}</dd>
+    <dt>Datum</dt><dd>{{ r.mail.date or "–" }}</dd>
+  </dl>
+  {% for note in r.mail.notes %}<div class="box info">{{ note }}</div>{% endfor %}
+</section>
+{% endif %}
+<section class="card">
+  <h2 class="file">{{ r.file }}</h2>
+  {% if r.result %}
+  {% if r.source == "pdf" %}<p>Geprüft wurde die eingebettete XML aus dem PDF.</p>{% endif %}
+  {{ m.report(r.result, r.outdated, r.xml, r.status) }}
+  {% else %}
+  <div class="box {{ 'bad' if r.status == 'error' else 'info' }}">{{ r.message }}</div>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

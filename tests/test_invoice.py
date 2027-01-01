@@ -1,0 +1,63 @@
+"""Tests for invoice totals, number parsing, validation and XML generation."""
+
+import xml.etree.ElementTree as ET
+from decimal import Decimal
+
+import pytest
+
+from tests.data import ROWS, form_values
+from zugpferdchen import invoice as core
+
+RAM = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+
+
+def test_totals_per_rate() -> None:
+    totals = core.compute_totals(core.make_invoice(form_values(), ROWS).lines)
+    assert [(g.rate, g.basis, g.tax, g.category) for g in totals.groups] == [
+        (Decimal(19), Decimal("225.25"), Decimal("42.80"), "S"),
+        (Decimal(7), Decimal("29.97"), Decimal("2.10"), "S"),
+        (Decimal(0), Decimal("10.00"), Decimal("0.00"), "Z"),
+    ]
+    assert (totals.net, totals.tax, totals.gross) == (Decimal("265.22"), Decimal("44.90"), Decimal("310.12"))
+
+
+def test_round_half_up_and_discount_line() -> None:
+    rows = [ROWS[0] | {"quantity": "1", "unit_price": "0,125"}, ROWS[1] | {"quantity": "-1", "unit_price": "0,125"}]
+    lines = core.make_invoice(form_values(), rows).lines
+    assert [line.net for line in lines] == [Decimal("0.13"), Decimal("-0.13")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"), [("1.234,56", "1234.56"), ("1234.56", "1234.56"), ("0.500", "0.500"), ("12 €", "12")]
+)
+def test_parse_decimal(text: str, expected: str) -> None:
+    assert core.parse_decimal(text) == Decimal(expected)
+
+
+@pytest.mark.parametrize("text", ["1.234", "abc", "", "NaN", "1,23456", "1e20"])
+def test_parse_decimal_rejects(text: str) -> None:
+    with pytest.raises(ValueError):
+        core.parse_decimal(text)
+
+
+def test_validation_errors() -> None:
+    with pytest.raises(core.InvoiceError) as caught:
+        core.make_invoice(form_values(seller_iban="DE00120300000000202051", buyer_buyer_reference="", number=""), [])
+    text = " ".join(caught.value.errors)
+    for expected in ("IBAN", "BT-10", "Rechnungsnummer", "Rechnungsposition"):
+        assert expected in text
+
+
+def test_duplicate_position() -> None:
+    with pytest.raises(core.InvoiceError, match="doppelt"):
+        core.make_invoice(form_values(), [ROWS[0], ROWS[0]])
+
+
+def test_xml_content() -> None:
+    built = core.make_invoice(form_values(note="Hinweis\x00"), ROWS)
+    root = ET.fromstring(core.build_xml(built))
+    taxes = root.findall(f".//{{{RAM}}}ApplicableHeaderTradeSettlement/{{{RAM}}}ApplicableTradeTax")
+    assert [t.findtext(f"{{{RAM}}}CategoryCode") for t in taxes] == ["S", "S", "Z"]
+    assert root.findtext(f".//{{{RAM}}}GrandTotalAmount") == "310.12"
+    assert core.CUSTOMIZATION in [e.text for e in root.iter(f"{{{RAM}}}ID")]
+    assert built.note == "Hinweis"
