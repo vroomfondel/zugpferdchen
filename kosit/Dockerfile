@@ -36,6 +36,7 @@ RUN set -eu; \
     for v in 23 22 21 20; do grep -q "urn:xoev-de:kosit:standard:xrechnung_2.${v#2}" "cfg/$v/scenarios.xml"; done
 
 FROM docker.io/library/eclipse-temurin:21-jre-alpine
+RUN apk add --no-cache tini
 COPY --from=fetch /opt/v /opt/v
 WORKDIR /opt/v
 USER 1000:1000
@@ -47,7 +48,7 @@ LABEL org.opencontainers.image.title="KoSIT XRechnung Validator" \
       org.opencontainers.image.created="${BUILDTIME}"
 
 # -r has to be absolute, "." normalizes to cfg/./ and every resource is rejected
-ENTRYPOINT ["java", "-jar", "validator.jar", \
+ENTRYPOINT ["/sbin/tini", "--", "java", "-jar", "validator.jar", \
   "-s", "xr30=cfg/30/scenarios.xml", "-r", "xr30=/opt/v/cfg/30", \
   "-s", "xr23=cfg/23/scenarios.xml", "-r", "xr23=/opt/v/cfg/23", \
   "-s", "xr22=cfg/22/scenarios.xml", "-r", "xr22=/opt/v/cfg/22", \
