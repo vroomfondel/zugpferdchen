@@ -54,8 +54,11 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
    - Invoice: `number`, `issue_date`, `lines`; optional `delivery_date`, `due_date`, `payment_terms`, `note`.
      Payment terms or a due date are required.
    - Seller: `name`, `street`, `zip`, `city`, `vat_id`, `contact_name`, `phone`, `email`, `iban`.
+     A seller without a VAT ID sends `tax_number` (Steuernummer) and `register_id` (Handelsregisternummer) instead;
+     send all that exist. `eu_goods` and `reverse_charge` with a buyer in another country always need `vat_id`.
      VAT IDs of EU countries are rejected if the check digit is wrong; ask the user instead of guessing.
-   - Buyer: `name`, `street`, `zip`, `city`, `vat_id`, `buyer_reference` (BT-10, for public buyers the Leitweg-ID).
+   - Buyer: `name`, `street`, `zip`, `city`, `buyer_reference` (BT-10, for public buyers the Leitweg-ID), and
+     `vat_id` or `email`. `reverse_charge` and `eu_goods` always need the `vat_id` of the buyer.
    - Line: `description`, `quantity`, `unit_price` (net), `vat_rate`, `unit` (`H87` piece, `HUR` hour, `DAY` day,
      `MON` month, `LS` lump sum, `C62` unit).
    - Lines with `vat_rate` 0 need the `exemption` of the invoice: `vat_group` (Organschaft), `reverse_charge` (the buyer
@@ -83,5 +86,6 @@ amounts and IBAN yourself and point out differences, above all an IBAN that diff
 - Creating does not support: exports to non-EU countries, a delivery address other than the buyer's, allowances and
   charges, prepayments, structured cash discounts, credit notes as a type of their own. Say so instead of working
   around it with another `exemption`.
-- Both parties need a VAT ID, except for sales that are not subject to VAT.
+- The seller needs a VAT ID, or a tax number together with a commercial register number. The buyer needs a VAT ID
+  or an email address; reverse charge and EU goods need the VAT ID.
 - The result is embedded as `factur-x.xml` with the XMP profile `EN 16931`.

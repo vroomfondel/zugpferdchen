@@ -135,8 +135,48 @@ def test_vat_group_member_without_vat_id() -> None:
     assert texts(root, "URIUniversalCommunication/URIID") == ["rechnung@example.com", "kreditoren@example.com"]
     with pytest.raises(core.InvoiceError, match="E-Mail-Adresse nötig"):
         core.make_invoice(values | {"buyer_email": ""}, ZERO)
-    with pytest.raises(core.InvoiceError, match="Rechnungssteller: USt-IdNr. fehlt"):
+    with pytest.raises(core.InvoiceError, match="Rechnungssteller: USt-IdNr. oder Steuernummer fehlt"):
         core.make_invoice(form_values(seller_register_id="HRB 1", seller_vat_id="", exemption=""), ROWS[:1])
+
+
+TAX_NUMBER_ONLY = {"seller_vat_id": "", "seller_tax_number": "12/345/67890", "seller_register_id": "HRB 1"}
+
+
+def test_seller_with_tax_number_only() -> None:
+    root = ET.fromstring(core.build_xml(core.make_invoice(form_values(**TAX_NUMBER_ONLY), ROWS)))
+    ids = [(e.get("schemeID"), e.text) for e in root.iter(f"{{{RAM}}}ID") if e.get("schemeID")]
+    assert ids == [("FC", "12/345/67890"), ("VA", "DE987654328")]
+    assert texts(root, "SellerTradeParty/SpecifiedLegalOrganization/ID") == ["HRB 1"]
+    assert texts(root, "SellerTradeParty/URIUniversalCommunication/URIID") == ["rechnung@example.com"]
+    both = ET.fromstring(core.build_xml(core.make_invoice(form_values(seller_tax_number="12/345/67890"), ROWS)))
+    assert [e.get("schemeID") for e in both.iter(f"{{{RAM}}}ID") if e.get("schemeID")] == ["VA", "FC", "VA"]
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"seller_register_id": ""}, "ersatzweise Steuernummer und Handelsregisternummer"),
+        ({"seller_tax_number": ""}, "USt-IdNr. oder Steuernummer fehlt"),
+        ({"exemption": "eu_goods", "buyer_country": "AT", "buyer_vat_id": "ATU13585627"}, "braucht eine USt-IdNr."),
+        ({"exemption": "reverse_charge", "buyer_country": "AT", "buyer_vat_id": "ATU13585627"}, "braucht eine USt"),
+    ],
+)
+def test_seller_without_vat_id_errors(values: dict[str, str], message: str) -> None:
+    with pytest.raises(core.InvoiceError, match=message):
+        core.make_invoice(form_values(**TAX_NUMBER_ONLY | values), ROWS)
+    # reverse charge inside the country works with the tax number
+    core.make_invoice(form_values(**TAX_NUMBER_ONLY, exemption="reverse_charge"), ROWS)
+
+
+def test_buyer_without_vat_id() -> None:
+    values = form_values(buyer_vat_id="", buyer_email="kreditoren@example.com")
+    root = ET.fromstring(core.build_xml(core.make_invoice(values, ROWS)))
+    assert [e.text for e in root.iter(f"{{{RAM}}}ID") if e.get("schemeID") == "VA"] == ["DE123456788"]
+    assert texts(root, "BuyerTradeParty/URIUniversalCommunication/URIID") == ["kreditoren@example.com"]
+    with pytest.raises(core.InvoiceError, match="E-Mail-Adresse nötig"):
+        core.make_invoice(values | {"buyer_email": ""}, ROWS)
+    with pytest.raises(core.InvoiceError, match="Kunde: USt-IdNr. fehlt"):
+        core.make_invoice(values | {"exemption": "eu_goods", "buyer_country": "AT"}, ROWS)
 
 
 def test_reverse_charge_keeps_vat_ids() -> None:

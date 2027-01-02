@@ -36,13 +36,14 @@ PARTY_FIELDS = [
     ("zip", "PLZ", True),
     ("city", "Ort", True),
     ("country", "Land (ISO, z. B. DE)", True),
-    ("vat_id", "USt-IdNr. (Pflicht außer bei Organschaft)", False),
+    ("vat_id", "USt-IdNr. (nötig bei Reverse Charge und EU-Lieferung, sonst genügt die E-Mail)", False),
 ]
 PROFILE_FIELDS = {
-    "sellers": PARTY_FIELDS
+    "sellers": PARTY_FIELDS[:-1]
     + [
+        ("vat_id", "USt-IdNr. (oder Steuernummer und Handelsregisternummer)", False),
         ("tax_number", "Steuernummer", False),
-        ("register_id", "Handelsregisternummer (nötig bei Organschaft)", False),
+        ("register_id", "Handelsregisternummer (nötig ohne USt-IdNr. und bei Organschaft)", False),
         ("contact_name", "Ansprechpartner", True),
         ("phone", "Telefon", True),
         ("email", "E-Mail", True),

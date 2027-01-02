@@ -62,8 +62,8 @@ Lines with 0 % need a reason, chosen below the lines. It decides the VAT categor
 | Reason              | Category | Rules                                                                                    |
 |---------------------|----------|------------------------------------------------------------------------------------------|
 | VAT group           | `O`      | German *Organschaft*. All lines 0 %, seller needs a commercial register number.          |
-| Reverse charge      | `AE`     | The buyer owes the VAT, also for services to EU companies. Both parties need a VAT ID.   |
-| EU goods            | `K`      | Goods delivered to a company in another EU country, with its VAT ID from there.          |
+| Reverse charge      | `AE`     | Buyer needs a VAT ID, the seller too if the buyer is in another country.                 |
+| EU goods            | `K`      | Goods delivered to a company in another EU country. Both parties need a VAT ID.          |
 | Small business      | `E`      | § 19 UStG.                                                                               |
 | Exempt              | `E`      | For example § 4 UStG; the reason has to be entered as text.                              |
 | Not subject to VAT  | `O`      | For example pass-through items; same rules as for a VAT group, reason as text.           |
@@ -225,7 +225,8 @@ twice:
 - Invoices only (type 380) in EUR, tax rates 19 %, 7 % and 0 %, see [Invoices without VAT](#invoices-without-vat).
 - Not supported: exports to non-EU countries, a delivery address other than the buyer's, allowances and charges,
   prepayments, structured cash discounts, credit notes as a type of their own.
-- Both parties need a VAT ID, except for sales that are not subject to VAT. For EU countries its check digit has to be
+- The seller needs a VAT ID, or a tax number together with a commercial register number. The buyer needs a VAT ID or
+  an email address; reverse charge and EU goods need the VAT ID. For EU countries the check digit of a VAT ID has to be
   right.
 - Amounts are not compared with the visible PDF.
 - Embedded as `factur-x.xml` with the XMP profile `EN 16931`.

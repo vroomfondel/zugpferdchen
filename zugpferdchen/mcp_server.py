@@ -115,11 +115,24 @@ class SellerInput(TypedDict):
     city: str
     country: NotRequired[Annotated[str, Field(description="ISO 3166 alpha-2, default DE")]]
     vat_id: NotRequired[
-        Annotated[str, Field(description="VAT ID, e.g. DE123456788; only optional if the sale is not subject to VAT")]
+        Annotated[
+            str,
+            Field(
+                description="VAT ID, e.g. DE123456788; without it tax_number and register_id are required. "
+                "Always required for eu_goods and for reverse_charge with a buyer in another country"
+            ),
+        ]
     ]
-    tax_number: NotRequired[str]
+    tax_number: NotRequired[
+        Annotated[str, Field(description="German Steuernummer; enough instead of vat_id, sent along if both exist")]
+    ]
     register_id: NotRequired[
-        Annotated[str, Field(description="Commercial register number; required if the sale is not subject to VAT")]
+        Annotated[
+            str,
+            Field(
+                description="Commercial register number; required without vat_id or if the sale is not subject to VAT"
+            ),
+        ]
     ]
     contact_name: str
     phone: str
@@ -138,12 +151,14 @@ class BuyerInput(TypedDict):
     zip: str
     city: str
     country: NotRequired[Annotated[str, Field(description="ISO 3166 alpha-2, default DE")]]
-    vat_id: NotRequired[Annotated[str, Field(description="VAT ID; only optional with vat_group and email")]]
+    vat_id: NotRequired[
+        Annotated[str, Field(description="VAT ID; required for reverse_charge and eu_goods, otherwise email is enough")]
+    ]
     vat_group: NotRequired[
         Annotated[bool, Field(description="Same German VAT group (Organschaft) as the seller: never charge VAT")]
     ]
     buyer_reference: Annotated[str, Field(description="Buyer reference (BT-10), the Leitweg-ID for public buyers")]
-    email: NotRequired[str]
+    email: NotRequired[Annotated[str, Field(description="Required without vat_id")]]
 
 
 class LineInput(TypedDict):

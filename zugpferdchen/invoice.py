@@ -192,11 +192,6 @@ class Party:
         """
         return asdict(self)
 
-    @property
-    def vat_id_required(self) -> bool:
-        """Whether the party cannot do without a VAT ID."""
-        return True
-
     def hints(self, who: str) -> list[str]:
         """Find data that is allowed but may be a mistake.
 
@@ -222,8 +217,6 @@ class Party:
             German error messages; empty if the data is valid.
         """
         required = {"name": "Name", "street": "Straße", "zip": "PLZ", "city": "Ort"}
-        if self.vat_id_required:
-            required["vat_id"] = "USt-IdNr."
         errors = [f"{who}: {label} fehlt." for key, label in required.items() if not getattr(self, key)]
         if not re.fullmatch(r"[A-Z]{2}", self.country):
             errors.append(f"{who}: Land muss ein zweistelliger ISO-Code sein (z. B. DE).")
@@ -255,7 +248,7 @@ class Seller(Party):
     """The invoicing party, including contact and payment details.
 
     Attributes:
-        tax_number: National tax number.
+        tax_number: National tax number (BT-32); enough instead of the VAT ID for most sales.
         register_id: Number in the commercial register (BT-30).
         contact_name: Contact person.
         phone: Contact telephone number.
@@ -274,11 +267,6 @@ class Seller(Party):
     account_holder: str = ""
     payment_terms: str = ""
 
-    @property
-    def vat_id_required(self) -> bool:
-        """Whether the VAT ID is needed; a VAT group member may only have a register number."""
-        return not self.register_id
-
     def errors(self, who: str = "Rechnungssteller") -> list[str]:
         """Validate the party data plus the seller's contact and bank details.
 
@@ -289,6 +277,9 @@ class Seller(Party):
             German error messages; empty if the data is valid.
         """
         errors = super().errors(who)
+        # BR-CO-26 wants the VAT ID (BT-31) or the legal registration (BT-30)
+        if not self.vat_id and not self.register_id:
+            errors.append(f"{who}: USt-IdNr. fehlt (ersatzweise Steuernummer und Handelsregisternummer).")
         required = {"contact_name": "Ansprechpartner", "phone": "Telefon", "email": "E-Mail", "iban": "IBAN"}
         errors += [f"{who}: {label} fehlt." for key, label in required.items() if not getattr(self, key)]
         if self.iban and not iban_valid(self.iban):
@@ -308,11 +299,6 @@ class Buyer(Party):
     buyer_reference: str = ""
     vat_group: str = ""
 
-    @property
-    def vat_id_required(self) -> bool:
-        """Whether the VAT ID is needed; not within a VAT group."""
-        return not self.vat_group
-
     def errors(self, who: str = "Kunde") -> list[str]:
         """Validate the party data plus the buyer reference.
 
@@ -325,7 +311,7 @@ class Buyer(Party):
         errors = super().errors(who)
         if not self.buyer_reference:
             errors.append(f"{who}: Käuferreferenz (BT-10) fehlt.")
-        if not self.vat_id and not self.vat_id_required and not self.email:
+        if not self.vat_id and not self.email:
             errors.append(f"{who}: Ohne USt-IdNr. ist eine E-Mail-Adresse nötig (elektronische Adresse).")
         return errors
 
@@ -610,8 +596,15 @@ def parse_exemption(
         errors.append("Der Kunde gehört zur Organschaft, als Grund für 0 % USt ist nur „Organschaft“ möglich.")
     if chosen is None or chosen.category != "O":
         # without a register number the party check already reports it
-        if not seller.vat_id and seller.register_id:
-            errors.append("Rechnungssteller: USt-IdNr. fehlt (nur bei nicht steuerbaren Umsätzen entbehrlich).")
+        if not seller.vat_id and not seller.tax_number and seller.register_id:
+            errors.append("Rechnungssteller: USt-IdNr. oder Steuernummer fehlt.")
+        # BR-IC-02 for goods, § 14a Abs. 1 UStG for reverse charge across a border
+        abroad = chosen is not None and chosen.category == "AE" and buyer.country != seller.country
+        if not seller.vat_id and (key == EU_GOODS or abroad):
+            errors.append(f"{EXEMPTIONS[key].label}: Der Rechnungssteller braucht eine USt-IdNr.")
+    # BR-AE-02 and BR-IC-02
+    if chosen is not None and chosen.category in ("AE", "K") and not buyer.vat_id:
+        errors.append(f"Kunde: USt-IdNr. fehlt ({chosen.label}).")
     if chosen is None:
         if zero and not key:
             errors.append("Bei 0 % USt bitte den Grund auswählen.")
@@ -692,7 +685,7 @@ def _fill_party(party: TradeParty, data: Party, outside_vat: bool) -> None:
     party.address.country_id = data.country
     # drafthorse ID tuples are (schemeID, value)
     # BR-O-02 forbids VAT IDs in invoices that are not subject to VAT
-    if not outside_vat:
+    if data.vat_id and not outside_vat:
         party.tax_registrations.add(TaxRegistration(id=("VA", data.vat_id)))
     party.electronic_address.uri_ID = (VAT_EAS[data.country], data.vat_id) if data.vat_id else ("EM", data.email)
 
